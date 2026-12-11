@@ -1,0 +1,39 @@
+from dataclasses import dataclass
+
+PYTHON_MIN = "3.11"
+
+TOKEN_BUDGET = 32_000
+MAX_STEPS = 20
+CONCURRENCY = 3
+
+WATERMARK_SOFT = 0.70
+WATERMARK_HARD = 0.90
+WATERMARK_OVERFLOW = 1.00
+
+SUMMARY_COST_TOKENS = 300
+SUMMARY_GAIN_FACTOR = 4
+COMPRESS_SUMMARY_CHARS = 200
+RESULT_TRUNCATE_TOKENS = 2_000
+FILE_CONTEXT_LINES = 5
+
+STUCK_WINDOW = 3
+BACKOFF_S = (0.5, 1.0, 2.0)
+TOOL_TIMEOUT_S = 10.0
+
+CONFIDENCE_THRESHOLD = 0.60
+DEDUP_IOU_THRESHOLD = 0.50
+
+CROP_PRIORITY = ("observation", "thought", "plan")
+PINNED_KINDS = frozenset({"instruction", "goal", "decision", "summary"})
+
+MAX_STEPS_PER_ROLE = 8
+VERIFIER_MAX_STEPS = 4
+
+
+@dataclass(frozen=True)
+class Config:
+    token_budget: int = TOKEN_BUDGET
+    max_steps: int = MAX_STEPS
+    group: str = "A"
+    dry_run: bool = True
+    llm_model: str = "gpt-4o-mini"
