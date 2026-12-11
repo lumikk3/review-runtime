@@ -56,13 +56,12 @@ class TraceWriter:
         path = self.trace_dir / f"{run_id}.jsonl"
         if path.exists():
             return path
-        if run_id == "sample":
-            fixture = (
-                Path(__file__).resolve().parents[1]
-                / "evals" / "fixtures" / "trace_sample.jsonl"
-            )
-            if fixture.exists():
-                return fixture
+        fixture = (
+            Path(__file__).resolve().parents[1]
+            / "evals" / "fixtures" / f"trace_{run_id}.jsonl"
+        )
+        if fixture.exists():
+            return fixture
         raise FileNotFoundError(f"No trace found for run_id={run_id!r}")
 
     def _append(self, record: dict[str, Any]) -> None:

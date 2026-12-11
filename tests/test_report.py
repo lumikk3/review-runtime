@@ -1,0 +1,148 @@
+import json
+import sys
+from pathlib import Path
+
+import review_runtime.tools  # noqa: F401
+from review_runtime.aggregation.report import (
+    build_report,
+    iou,
+    is_duplicate,
+    resolve_conflicts,
+)
+from review_runtime.cli import main
+from review_runtime.models import Blackboard, Finding, RunState, Verdict
+from review_runtime.runtime.loop import _run_id
+
+
+def make_finding(finding_id="finding-a", **overrides):
+    values = {
+        "id": finding_id,
+        "file": "app/db.py",
+        "line_start": 4,
+        "line_end": 4,
+        "category": "security",
+        "severity": "blocker",
+        "evidence": 'return db.query(f"SELECT * FROM users WHERE id = {uid}")',
+        "trigger": "untrusted uid reaches SQL",
+        "suggestion": "use a parameterized query",
+        "confidence": 0.98,
+        "author_role": "security_auditor",
+        "step": 1,
+    }
+    values.update(overrides)
+    return Finding(**values)
+
+
+def make_verdict(finding_id="finding-a", status="confirmed", **overrides):
+    values = {
+        "finding_id": finding_id,
+        "status": status,
+        "code_exists": status != "refuted",
+        "trigger_valid": status != "refuted",
+        "fix_safe": status != "refuted",
+        "reason": f"{status} evidence",
+    }
+    values.update(overrides)
+    return Verdict(**values)
+
+
+def test_deterministic_iou_and_duplicate_rules() -> None:
+    original = make_finding()
+    overlapping = make_finding("finding-b", line_start=4, line_end=5)
+    different_category = make_finding("finding-c", category="bug")
+    same_rule = make_finding(
+        "finding-d", category="bug", line_start=30, line_end=30,
+        rule_id="SQL001",
+    )
+    original = original.model_copy(update={"rule_id": "SQL001"})
+
+    assert iou(original, overlapping) == 0.5
+    assert not is_duplicate(original, overlapping)
+    assert is_duplicate(original, make_finding("same-range"))
+    assert not is_duplicate(original, different_category)
+    assert is_duplicate(original, same_rule)
+
+
+def test_conflicting_verdicts_require_human_and_keep_both_evidence() -> None:
+    finding = make_finding()
+    confirmed = make_verdict(status="confirmed", reason="代码和触发路径均存在")
+    refuted = make_verdict(status="refuted", reason="原始行中不存在该证据")
+
+    findings, conflicts = resolve_conflicts([finding], [confirmed, refuted])
+
+    assert findings == [finding]
+    assert len(conflicts) == 1
+    conflict = conflicts[0]
+    assert conflict["finding_id"] == finding.id
+    assert conflict["status"] == "needs_human"
+    assert conflict["finding_evidence"] == finding.evidence
+    assert [item["reason"] for item in conflict["evidence"]] == [
+        "代码和触发路径均存在", "原始行中不存在该证据"
+    ]
+    assert confirmed.status == "needs_human"
+    assert refuted.status == "needs_human"
+
+
+def test_refuted_finding_is_dropped_and_counted(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    finding = make_finding()
+    verdict = make_verdict(status="refuted")
+    state = RunState(
+        run_id="report-refuted", phase="DONE", step=2, used_tokens=25,
+        context_peak=100, stop_reason="completed",
+    )
+    board = Blackboard(findings=[finding], verdicts=[verdict])
+
+    report = build_report(state, board, "D")
+
+    assert report.findings == []
+    assert report.metrics["false_positive_intercepted"] == 1.0
+    assert all(isinstance(value, float) for value in report.metrics.values())
+    saved = json.loads((tmp_path / "reports/report-refuted.json").read_text(encoding="utf-8"))
+    assert saved["run_id"] == "report-refuted"
+    assert saved["metrics"]["false_positive_intercepted"] == 1.0
+    assert (tmp_path / "reports/report-refuted.md").is_file()
+
+
+def test_duplicate_uses_highest_severity_and_low_confidence_becomes_nit() -> None:
+    first = make_finding("first", severity="minor", confidence=0.95)
+    duplicate = make_finding(
+        "second", severity="blocker", confidence=0.90, line_end=4,
+        author_role="bug_hunter",
+    )
+    low_confidence = make_finding(
+        "low", file="app/style.py", severity="major", confidence=0.59,
+        category="style",
+    )
+
+    findings, conflicts = resolve_conflicts(
+        [first, duplicate, low_confidence], []
+    )
+
+    assert conflicts == []
+    assert len(findings) == 2
+    assert findings[0].severity == "blocker"
+    assert findings[1].severity == "nit"
+
+
+def test_cli_group_a_uses_packaged_diff_and_replay_without_api_key(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setattr(sys, "argv", [
+        "review-runtime", "review", "--diff", "evals/fixtures/minimal.diff",
+        "--group", "A", "--dry-run", "--data-dir", str(tmp_path / "data"),
+    ])
+
+    main()
+
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    assert report["group"] == "A"
+    assert report["stop_reason"] == "completed"
+    diff = (Path(__file__).resolve().parents[1]
+            / "review_runtime/evals/fixtures/minimal.diff").read_text(encoding="utf-8")
+    run_id = _run_id(diff)
+    assert report["run_id"] == run_id
+    assert json.loads((tmp_path / "reports" / f"{run_id}.json").read_text(encoding="utf-8"))

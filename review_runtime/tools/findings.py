@@ -14,6 +14,7 @@ from review_runtime.models import (
     Verdict,
 )
 from review_runtime.runtime.errors import error_result
+from review_runtime.runtime.roles import publish
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import register
 from review_runtime.tools.diff import (
@@ -72,7 +73,11 @@ async def emit_finding(state: RunState, board: Blackboard, store: ContentStore,
         )
     existing = next((item for item in board.findings if item.id == finding.id), None)
     if existing is None:
-        board.findings.append(finding)
+        publish(
+            board, "finding", finding,
+            f"{finding.author_role}:emit_finding(file={finding.file})@step{finding.step}",
+            finding.confidence, finding.step,
+        )
         return finding
     return existing
 
@@ -139,7 +144,11 @@ async def verify_finding(finding_id: str, state: RunState,
         fix_safe=fix_safe,
         reason=reason,
     )
-    board.verdicts.append(verdict)
+    publish(
+        board, "verdict", verdict,
+        f"verifier:verify_finding(finding_id={finding_id})@step{state.step}",
+        1.0, state.step,
+    )
     return verdict
 
 

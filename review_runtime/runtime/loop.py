@@ -4,10 +4,18 @@ import asyncio
 import hashlib
 import json
 import time
+from dataclasses import replace
 
 from pydantic import ValidationError
 
-from review_runtime.config import BACKOFF_S, Config, STUCK_WINDOW
+from review_runtime.aggregation.report import build_report
+
+from review_runtime.config import (
+    BACKOFF_S,
+    MAX_STEPS_PER_ROLE,
+    Config,
+    STUCK_WINDOW,
+)
 from review_runtime.llm import LLMClient, LLMResponse
 from review_runtime.models import (
     Blackboard,
@@ -160,26 +168,16 @@ def check_termination(state: RunState, board: Blackboard) -> str | None:
     return None
 
 
-def _run_id(diff: str) -> str:
+def _run_id(diff: str, group: str = "A") -> str:
     digest = hashlib.sha256(diff.encode("utf-8")).hexdigest()[:16]
-    return f"review-{digest}"
+    run_id = f"review-{digest}"
+    return run_id if group == "A" else f"{run_id}-{group.lower()}"
 
 
 def _build_report(state: RunState, board: Blackboard, group: str,
                   stop_reason: str | None = None) -> ReviewReport:
-    return ReviewReport(
-        run_id=state.run_id,
-        group=group,
-        findings=list(board.findings),
-        verdicts=list(board.verdicts),
-        conflicts=list(board.conflicts),
-        stop_reason=stop_reason or state.stop_reason or "needs_human",
-        metrics={
-            "steps": float(state.step),
-            "cumulative_tokens": float(state.used_tokens),
-            "context_peak_tokens": float(state.context_peak),
-        },
-    )
+    report_state = replace(state, stop_reason=stop_reason) if stop_reason else state
+    return build_report(report_state, board, group)
 
 
 def _initial_messages(diff: str, board: Blackboard, resumed: bool) -> list[Message]:
@@ -281,7 +279,7 @@ def _emit(trace: TraceWriter, state: RunState, *, input_tokens: int,
 
 async def run_review(diff: str, config: Config, client: LLMClient,
                      trace: TraceWriter) -> ReviewReport:
-    run_id = _run_id(diff)
+    run_id = _run_id(diff, config.group)
     resumed = True
     try:
         state, board = trace.resume(run_id)
@@ -290,12 +288,22 @@ async def run_review(diff: str, config: Config, client: LLMClient,
         state = RunState(
             run_id=run_id,
             phase="PLAN",
-            max_steps=config.max_steps,
+            max_steps=(
+                min(config.max_steps, MAX_STEPS_PER_ROLE)
+                if config.group == "D" else config.max_steps
+            ),
             token_budget=config.token_budget,
         )
         board = Blackboard()
     store = ContentStore(trace.data_dir / "content.sqlite3")
     messages = _initial_messages(diff, board, resumed)
+    if config.group == "D":
+        from review_runtime.runtime.roles import reviewer_messages
+
+        role_messages = reviewer_messages("orchestrator", diff)
+        if resumed:
+            role_messages.append(messages[-1])
+        messages = role_messages
 
     if state.phase in {"DONE", "FAILED"}:
         return _build_report(state, board, config.group)
@@ -454,6 +462,12 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             context_watermark=current_watermark,
         )
         trace.checkpoint(state, board)
+        if reason is None and config.group == "D" and board.hunks:
+            from review_runtime.runtime.roles import run_multi_role
+
+            return await run_multi_role(
+                diff, config, client, trace, state, board, store
+            )
         if reason is not None:
             return _build_report(state, board, config.group, reason)
 

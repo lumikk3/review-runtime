@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from review_runtime.config import FILE_CONTEXT_LINES
 from review_runtime.models import Blackboard, Hunk, RunState, ToolResult, ToolSpec
 from review_runtime.runtime.errors import error_result
+from review_runtime.runtime.roles import publish
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import register
 
@@ -195,11 +196,15 @@ async def _parse_diff_tool(state: RunState, board: Blackboard,
         return error_result(
             "DIFF_UNPARSABLE", str(exc), "提供包含 ---、+++ 和 @@ 头的 unified diff"
         )
-    board.hunks = parsed.hunks
+    publish(
+        board, "hunks", parsed.hunks,
+        f"orchestrator:parse_diff(diff=input)@step{state.step}", 1.0, state.step,
+    )
     ref_id = store.put(diff)
-    decision = ORIGINAL_DIFF_PREFIX + ref_id
-    if decision not in board.decisions:
-        board.decisions.append(decision)
+    publish(
+        board, "original_diff_ref", ref_id,
+        f"orchestrator:parse_diff(ref_id={ref_id})@step{state.step}", 1.0, state.step,
+    )
     return parsed.hunks
 
 
