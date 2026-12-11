@@ -20,7 +20,7 @@ dependencies = [
 include = ["review_runtime*"]
 
 [tool.setuptools.package-data]
-"review_runtime.evals" = ["fixtures/*.jsonl", "fixtures/*.diff"]
+"review_runtime.evals" = ["fixtures/*.jsonl", "fixtures/*.diff", "faults.yaml"]
 "review_runtime.tools" = ["team_rules.json"]
 
 [tool.pytest.ini_options]

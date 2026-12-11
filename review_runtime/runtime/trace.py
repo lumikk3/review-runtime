@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import closing
 import sqlite3
 import threading
 from dataclasses import asdict
@@ -35,7 +36,7 @@ class TraceWriter:
         self.trace_dir.mkdir(parents=True, exist_ok=True)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS trace_events (
@@ -76,7 +77,7 @@ class TraceWriter:
             return [json.loads(line) for line in stream if line.strip()]
 
     def _index_event(self, event: TraceEvent, payload: str) -> None:
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             connection.execute(
                 "INSERT INTO trace_events (run_id, step, payload) VALUES (?, ?, ?)",
                 (event.run_id, event.step, payload),
@@ -188,7 +189,7 @@ class TraceWriter:
                         event, ensure_ascii=False, sort_keys=True
                     )
                     rows.append((event["run_id"], event["step"], payload))
-        with self._lock, sqlite3.connect(self.db_path) as connection:
+        with self._lock, closing(sqlite3.connect(self.db_path)) as connection, connection:
             connection.execute("DELETE FROM trace_events")
             connection.executemany(
                 "INSERT INTO trace_events (run_id, step, payload) VALUES (?, ?, ?)",

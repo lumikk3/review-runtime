@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
@@ -16,7 +17,7 @@ class ContentStore:
             db_path = data_dir / "content.sqlite3"
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS contents (
@@ -36,7 +37,7 @@ class ContentStore:
 
     def put(self, text: str) -> str:
         ref_id = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             connection.execute(
                 "INSERT OR IGNORE INTO contents (ref_id, text) VALUES (?, ?)",
                 (ref_id, text),
@@ -44,14 +45,14 @@ class ContentStore:
         return ref_id
 
     def get(self, ref_id: str) -> str | None:
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             row = connection.execute(
                 "SELECT text FROM contents WHERE ref_id = ?", (ref_id,)
             ).fetchone()
         return None if row is None else row[0]
 
     def get_applied_op(self, op_id: str) -> ToolResult | None:
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             row = connection.execute(
                 "SELECT result FROM applied_ops WHERE op_id = ?", (op_id,)
             ).fetchone()
@@ -66,7 +67,7 @@ class ContentStore:
             "ref_id": result.ref_id,
             "error": result.error,
         }, ensure_ascii=False, sort_keys=True)
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
             connection.execute(
                 "INSERT OR IGNORE INTO applied_ops (op_id, result) VALUES (?, ?)",
                 (op_id, payload),

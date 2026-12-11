@@ -1,0 +1,31 @@
+faults:
+  - fault_key: binary_or_rename_diff
+    injected: true
+    expected: "skipped_hunks=2;crashed=false"
+  - fault_key: line_drift
+    injected: true
+    expected: "code_exists=false;status=refuted"
+  - fault_key: invalid_json_or_schema
+    injected: true
+    expected: "parse_fallback=true"
+  - fault_key: static_check_timeout
+    injected: true
+    expected: "backoff_attempts=3;degraded=true"
+  - fault_key: role_timeout
+    injected: true
+    expected: "continued=2;missing_role=security_auditor"
+  - fault_key: conflicting_verdicts
+    injected: true
+    expected: "conflicts=1;evidence=2"
+  - fault_key: repeated_tool_call
+    injected: true
+    expected: "stop_reason=stuck"
+  - fault_key: context_overflow
+    injected: true
+    expected: "budget_level=overflow;stop_reason=budget_exceeded"
+  - fault_key: sandbox_failure
+    injected: true
+    expected: "stop_reason=blocked;retries=0"
+  - fault_key: duplicate_publish
+    injected: true
+    expected: "applied_ops_hit=true;publish_calls=1"

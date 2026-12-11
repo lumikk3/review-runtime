@@ -1,0 +1,460 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import time
+
+from pydantic import ValidationError
+
+from review_runtime.config import BACKOFF_S, Config, STUCK_WINDOW
+from review_runtime.llm import LLMClient, LLMResponse
+from review_runtime.models import (
+    Blackboard,
+    Message,
+    ReviewReport,
+    RunState,
+    ToolResult,
+    TraceEvent,
+)
+from review_runtime.runtime.context import (
+    apply_budget,
+    budget_level,
+    count_tokens,
+    watermark,
+)
+from review_runtime.runtime.errors import classify, error_result
+from review_runtime.runtime.store import ContentStore
+from review_runtime.runtime.tools import dispatch, schemas_for_role
+from review_runtime.runtime.trace import TraceWriter
+
+_REPORT_PREFIX = "review_report:"
+_PENDING_PREFIX = "pending_tool:"
+_ERROR_PREFIX = "last_error:"
+_BUDGET_PREFIX = "budget_level:"
+_RECOVERY_PREFIX = "recovery:"
+_AWAITING_PREFIX = "awaiting_human:"
+_DEGRADED_PREFIX = "degraded:"
+_PARSE_FALLBACK = "parse_fallback"
+_GATED_TOOLS = frozenset({"post_review_comment", "run_tests"})
+_ACTIVE_PHASES = ("PLAN", "ACT", "OBSERVE")
+
+
+def action_signature(name: str, args: dict) -> str:
+    value = f"{name}:{json.dumps(args, sort_keys=True)}"
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+def _pending_tools(board: Blackboard) -> list[dict]:
+    return [
+        json.loads(decision[len(_PENDING_PREFIX):])
+        for decision in board.decisions
+        if decision.startswith(_PENDING_PREFIX)
+    ]
+
+
+def _set_pending_tools(board: Blackboard, calls: list[dict]) -> None:
+    board.decisions[:] = [
+        decision for decision in board.decisions
+        if not decision.startswith(_PENDING_PREFIX)
+    ]
+    board.decisions.extend(
+        _PENDING_PREFIX + json.dumps(call, ensure_ascii=False, sort_keys=True)
+        for call in calls
+    )
+
+
+def _set_last_error(board: Blackboard, result: ToolResult | None) -> None:
+    board.decisions[:] = [
+        decision for decision in board.decisions
+        if not decision.startswith(_ERROR_PREFIX)
+    ]
+    if result is not None and result.error is not None:
+        board.decisions.append(
+            _ERROR_PREFIX
+            + json.dumps(result.error, ensure_ascii=False, sort_keys=True)
+        )
+
+
+def _last_error(board: Blackboard) -> dict | None:
+    for decision in reversed(board.decisions):
+        if decision.startswith(_ERROR_PREFIX):
+            return json.loads(decision[len(_ERROR_PREFIX):])
+    return None
+
+
+def _set_report(board: Blackboard, report: ReviewReport) -> None:
+    board.decisions[:] = [
+        decision for decision in board.decisions
+        if not decision.startswith(_REPORT_PREFIX)
+    ]
+    board.decisions.append(_REPORT_PREFIX + report.model_dump_json())
+
+
+def _has_report(board: Blackboard) -> bool:
+    return any(
+        decision == "ReviewReport" or decision.startswith(_REPORT_PREFIX)
+        for decision in board.decisions
+    )
+
+
+def _set_budget_level(board: Blackboard, level: str) -> None:
+    board.decisions[:] = [
+        decision for decision in board.decisions
+        if not decision.startswith(_BUDGET_PREFIX)
+    ]
+    board.decisions.append(_BUDGET_PREFIX + level)
+
+
+def _recovery_attempts(board: Blackboard, signature: str, code: str) -> int:
+    for decision in reversed(board.decisions):
+        if not decision.startswith(_RECOVERY_PREFIX):
+            continue
+        payload = json.loads(decision[len(_RECOVERY_PREFIX):])
+        if payload["signature"] == signature and payload["code"] == code:
+            return payload["attempts"]
+    return 0
+
+
+def _set_recovery_attempts(board: Blackboard, signature: str, code: str,
+                           attempts: int) -> None:
+    retained = []
+    for decision in board.decisions:
+        if decision.startswith(_RECOVERY_PREFIX):
+            payload = json.loads(decision[len(_RECOVERY_PREFIX):])
+            if payload["signature"] == signature and payload["code"] == code:
+                continue
+        retained.append(decision)
+    retained.append(_RECOVERY_PREFIX + json.dumps({
+        "signature": signature,
+        "code": code,
+        "attempts": attempts,
+    }, ensure_ascii=False, sort_keys=True))
+    board.decisions[:] = retained
+
+
+def _mark_degraded(board: Blackboard, name: str) -> None:
+    decision = _DEGRADED_PREFIX + name
+    if decision not in board.decisions:
+        board.decisions.append(decision)
+
+
+def check_termination(state: RunState, board: Blackboard) -> str | None:
+    if _has_report(board) and not _pending_tools(board):
+        return "completed"
+    latest_error = _last_error(board)
+    if latest_error is not None and latest_error["retryable"] is False:
+        return "blocked"
+    if (
+        len(state.recent_actions) >= STUCK_WINDOW
+        and len(set(state.recent_actions[-STUCK_WINDOW:])) == 1
+    ) or state.consecutive_failures >= STUCK_WINDOW:
+        return "stuck"
+    overflow = any(
+        decision == _BUDGET_PREFIX + "overflow" for decision in board.decisions
+    )
+    if state.used_tokens >= state.token_budget or overflow:
+        return "budget_exceeded"
+    if state.step >= state.max_steps:
+        return "max_steps"
+    return None
+
+
+def _run_id(diff: str) -> str:
+    digest = hashlib.sha256(diff.encode("utf-8")).hexdigest()[:16]
+    return f"review-{digest}"
+
+
+def _build_report(state: RunState, board: Blackboard, group: str,
+                  stop_reason: str | None = None) -> ReviewReport:
+    return ReviewReport(
+        run_id=state.run_id,
+        group=group,
+        findings=list(board.findings),
+        verdicts=list(board.verdicts),
+        conflicts=list(board.conflicts),
+        stop_reason=stop_reason or state.stop_reason or "needs_human",
+        metrics={
+            "steps": float(state.step),
+            "cumulative_tokens": float(state.used_tokens),
+            "context_peak_tokens": float(state.context_peak),
+        },
+    )
+
+
+def _initial_messages(diff: str, board: Blackboard, resumed: bool) -> list[Message]:
+    instruction = (
+        "完成代码评审。可以调用提供的工具；不再调用工具时，只输出符合 "
+        "ReviewReport schema 的 JSON，stop_reason 填 completed。"
+    )
+    goal = f"评审以下 unified diff：\n{diff}"
+    messages = [
+        Message("system", instruction, count_tokens(instruction), "instruction",
+                pinned=True),
+        Message("user", goal, count_tokens(goal), "goal", pinned=True),
+    ]
+    if resumed:
+        restored = json.dumps({
+            "hunks": len(board.hunks),
+            "findings": [finding.id for finding in board.findings],
+            "decisions": board.decisions,
+        }, ensure_ascii=False, sort_keys=True)
+        messages.append(Message(
+            "assistant", restored, count_tokens(restored), "summary", pinned=True
+        ))
+    return messages
+
+
+def _append_tool_message(messages: list[Message], result: ToolResult,
+                         step: int) -> None:
+    if result.ok:
+        content = result.content
+    else:
+        content = json.dumps(
+            {"ok": False, "error": result.error}, ensure_ascii=False, sort_keys=True
+        )
+    messages.append(Message(
+        role="tool",
+        content=content,
+        tokens=count_tokens(content),
+        kind="observation",
+        ref_id=result.ref_id,
+        step=step,
+    ))
+
+
+def _parse_report_response(response: LLMResponse) -> ReviewReport | ToolResult:
+    try:
+        payload = json.loads(response.content or "")
+        return ReviewReport.model_validate(payload)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        return error_result(
+            "PARSE_ERROR", str(exc), "按 ReviewReport schema 修正 JSON 后重新输出"
+        )
+
+
+async def _dispatch_with_backoff(role: str, name: str, args: dict,
+                                 signature: str, state: RunState,
+                                 board: Blackboard,
+                                 store: ContentStore) -> ToolResult:
+    result = await dispatch(role, name, args, state, board, store)
+    if result.ok or result.error is None:
+        return result
+    code = result.error["code"]
+    recovery = classify(code)
+    if recovery.strategy != "backoff":
+        return result
+
+    for attempt in range(1, recovery.max_attempts + 1):
+        await asyncio.sleep(BACKOFF_S[attempt - 1])
+        result = await dispatch(role, name, args, state, board, store)
+        if result.ok or result.error is None:
+            return result
+        code = result.error["code"]
+        if classify(code).strategy != "backoff":
+            return result
+        _set_recovery_attempts(board, signature, code, attempt)
+    _mark_degraded(board, name)
+    return result
+
+
+def _emit(trace: TraceWriter, state: RunState, *, input_tokens: int,
+          output_tokens: int, tool: str | None, args_hash: str | None,
+          result_size: int, latency_ms: float, error_code: str | None,
+          level: str, context_watermark: float) -> None:
+    trace.emit(TraceEvent(
+        step=state.step,
+        run_id=state.run_id,
+        role="orchestrator",
+        phase=state.phase,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        tool=tool,
+        args_hash=args_hash,
+        result_size=result_size,
+        latency_ms=latency_ms,
+        error_code=error_code,
+        budget_level=level,
+        context_watermark=context_watermark,
+    ))
+
+
+async def run_review(diff: str, config: Config, client: LLMClient,
+                     trace: TraceWriter) -> ReviewReport:
+    run_id = _run_id(diff)
+    resumed = True
+    try:
+        state, board = trace.resume(run_id)
+    except (FileNotFoundError, ValueError):
+        resumed = False
+        state = RunState(
+            run_id=run_id,
+            phase="PLAN",
+            max_steps=config.max_steps,
+            token_budget=config.token_budget,
+        )
+        board = Blackboard()
+    store = ContentStore(trace.data_dir / "content.sqlite3")
+    messages = _initial_messages(diff, board, resumed)
+
+    if state.phase in {"DONE", "FAILED"}:
+        return _build_report(state, board, config.group)
+
+    confirmed_signature = None
+    if state.phase == "NEEDS_HUMAN":
+        awaiting = next((
+            decision for decision in board.decisions
+            if decision.startswith(_AWAITING_PREFIX)
+        ), None)
+        if awaiting is not None:
+            call = json.loads(awaiting[len(_AWAITING_PREFIX):])
+            confirmed_signature = action_signature(call["name"], call["args"])
+            board.decisions.remove(awaiting)
+            state.phase = "ACT"
+            state.step += 1
+        else:
+            state.phase = "PLAN"
+    else:
+        state.phase = "PLAN"
+
+    while state.phase in _ACTIVE_PHASES:
+        started = time.perf_counter()
+        input_tokens = 0
+        output_tokens = 0
+        tool_name = None
+        tool_signature = None
+        current_signature = None
+        current_result = None
+
+        if state.phase == "PLAN":
+            state.step += 1
+            if _pending_tools(board):
+                state.phase = "ACT"
+            else:
+                response = await client.generate(
+                    messages, schemas_for_role("orchestrator")
+                )
+                trace.record_response(
+                    state.run_id, state.step, "orchestrator", response
+                )
+                input_tokens = response.input_tokens
+                output_tokens = response.output_tokens
+                state.used_tokens += input_tokens + output_tokens
+                content = response.content or json.dumps(
+                    {"tool_calls": response.tool_calls}, ensure_ascii=False, sort_keys=True
+                )
+                messages.append(Message(
+                    "assistant", content, count_tokens(content),
+                    "plan" if response.tool_calls else "decision", step=state.step
+                ))
+                if response.tool_calls:
+                    _set_pending_tools(board, response.tool_calls)
+                    state.phase = "ACT"
+                else:
+                    parsed = _parse_report_response(response)
+                    if isinstance(parsed, ReviewReport):
+                        _set_report(board, parsed)
+                    else:
+                        current_result = parsed
+                        current_signature = action_signature("llm_response", {})
+                    state.phase = "OBSERVE"
+
+        if state.phase == "ACT":
+            pending = _pending_tools(board)
+            call = pending[0]
+            _set_pending_tools(board, pending[1:])
+            tool_name = call["name"]
+            args = call["args"]
+            tool_signature = action_signature(tool_name, args)
+            current_signature = tool_signature
+            if tool_name in _GATED_TOOLS and tool_signature != confirmed_signature:
+                _set_pending_tools(board, [call] + pending[1:])
+                board.decisions.append(_AWAITING_PREFIX + json.dumps(
+                    call, ensure_ascii=False, sort_keys=True
+                ))
+                state.phase = "NEEDS_HUMAN"
+                level = budget_level(messages, state.token_budget)
+                _emit(
+                    trace, state,
+                    input_tokens=input_tokens, output_tokens=output_tokens,
+                    tool=tool_name, args_hash=tool_signature, result_size=0,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                    error_code=None, level=level,
+                    context_watermark=watermark(messages, state.token_budget),
+                )
+                trace.checkpoint(state, board)
+                return _build_report(state, board, config.group, "needs_human")
+            confirmed_signature = None
+            current_result = await _dispatch_with_backoff(
+                "orchestrator", tool_name, args, tool_signature, state, board, store
+            )
+            state.recent_actions.append(tool_signature)
+            state.phase = "OBSERVE"
+
+        if current_result is not None:
+            _append_tool_message(messages, current_result, state.step)
+            if current_result.ok:
+                state.consecutive_failures = 0
+                _set_last_error(board, None)
+            else:
+                state.consecutive_failures += 1
+                _set_last_error(board, current_result)
+                code = current_result.error["code"]
+                recovery = classify(code)
+                if recovery.strategy in {"feed_back", "repair"}:
+                    attempts = _recovery_attempts(
+                        board, current_signature, code
+                    ) + 1
+                    _set_recovery_attempts(
+                        board, current_signature, code, attempts
+                    )
+                    if recovery.strategy == "repair" and attempts > recovery.max_attempts:
+                        if _PARSE_FALLBACK not in board.decisions:
+                            board.decisions.append(_PARSE_FALLBACK)
+                        _mark_degraded(board, tool_name or "llm_response")
+                        _set_last_error(board, None)
+                        state.consecutive_failures = 0
+                        _set_report(board, _build_report(
+                            state, board, config.group, "completed"
+                        ))
+                    elif recovery.strategy == "feed_back" and attempts > recovery.max_attempts:
+                        _mark_degraded(board, tool_name or "llm_response")
+        else:
+            state.consecutive_failures = 0
+            _set_last_error(board, None)
+
+        level = budget_level(messages, state.token_budget)
+        current_watermark = watermark(messages, state.token_budget)
+        state.context_peak = max(
+            state.context_peak, round(current_watermark * state.token_budget)
+        )
+        _set_budget_level(board, level)
+        messages = await apply_budget(messages, state.token_budget, store, client)
+        reason = check_termination(state, board)
+        if reason is not None:
+            state.stop_reason = reason
+            state.phase = "DONE" if reason == "completed" else "FAILED"
+            if reason == "completed":
+                _set_report(board, _build_report(state, board, config.group, reason))
+        else:
+            state.phase = "PLAN"
+
+        error_code = None
+        if level == "overflow":
+            error_code = "context_overflow"
+        elif current_result is not None and current_result.error is not None:
+            error_code = current_result.error["code"]
+        _emit(
+            trace, state,
+            input_tokens=input_tokens, output_tokens=output_tokens,
+            tool=tool_name, args_hash=tool_signature,
+            result_size=len(current_result.content) if current_result else 0,
+            latency_ms=(time.perf_counter() - started) * 1000,
+            error_code=error_code, level=level,
+            context_watermark=current_watermark,
+        )
+        trace.checkpoint(state, board)
+        if reason is not None:
+            return _build_report(state, board, config.group, reason)
+
+    return _build_report(state, board, config.group)
