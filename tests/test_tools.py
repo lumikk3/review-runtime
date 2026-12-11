@@ -1,0 +1,234 @@
+import asyncio
+import json
+from pathlib import Path
+
+import review_runtime.tools  # noqa: F401
+from pydantic import BaseModel
+
+from review_runtime.models import Blackboard, RunState, ToolSpec
+from review_runtime.runtime.context import count_tokens
+from review_runtime.runtime.store import ContentStore
+from review_runtime.runtime.tools import REGISTRY, dispatch, pack_result, register
+from review_runtime.tools.diff import parse_diff
+
+FIXTURE = Path("review_runtime/evals/fixtures/minimal.diff")
+EXPECTED_ID = "5f363f231128a2b2"
+
+
+def finding_args(**overrides):
+    args = {
+        "file": "app/db.py",
+        "line_start": 4,
+        "line_end": 4,
+        "category": "security",
+        "severity": "blocker",
+        "evidence": 'return db.query(f"SELECT * FROM users WHERE id = {uid}")',
+        "trigger": "untrusted uid reaches SQL",
+        "suggestion": "use a parameterized query",
+        "confidence": 0.98,
+        "author_role": "security_auditor",
+        "step": 1,
+    }
+    args.update(overrides)
+    return args
+
+
+def setup_runtime(tmp_path):
+    return (
+        RunState(run_id="tools-test", phase="ACT"),
+        Blackboard(),
+        ContentStore(tmp_path / "store.sqlite3"),
+    )
+
+
+def test_registry_has_twelve_tools_and_role_schemas() -> None:
+    assert len(REGISTRY) == 12
+    assert set(REGISTRY) == {
+        "parse_diff", "list_hunks", "read_file_context", "fetch_original",
+        "run_static_check", "get_team_rules", "emit_finding", "verify_finding",
+        "dedupe_findings", "generate_test", "run_tests", "post_review_comment",
+    }
+    from review_runtime.runtime.tools import schemas_for_role
+
+    verifier_schemas = schemas_for_role("verifier")
+    assert {item["function"]["name"] for item in verifier_schemas} == {
+        "list_hunks", "fetch_original", "verify_finding",
+    }
+    for item in verifier_schemas:
+        assert item["type"] == "function"
+        assert item["function"]["parameters"]["title"]
+
+
+def test_parse_minimal_diff() -> None:
+    hunks = parse_diff(FIXTURE.read_text(encoding="utf-8"))
+    assert len(hunks) >= 1
+    assert hunks[0].hunk_id == "h00"
+    assert hunks[0].file == "app/db.py"
+    assert any("f\"SELECT * FROM users" in line for line in hunks[0].added)
+
+
+async def test_dispatch_error_order_permission_and_validation(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    unknown = await dispatch("nobody", "missing", {"bad": 1}, state, board, store)
+    denied = await dispatch("bug_hunter", "parse_diff", {}, state, board, store)
+    invalid = await dispatch(
+        "bug_hunter", "read_file_context", {"hunk_id": "h00", "lines": -1},
+        state, board, store,
+    )
+
+    assert unknown.error["code"] == "NOT_FOUND"
+    assert denied.error["code"] == "PERMISSION_DENIED"
+    assert denied.error["retryable"] is False
+    assert invalid.error["code"] == "INVALID_ARG"
+    assert "greater than or equal to 0" in invalid.error["message"]
+
+
+async def test_idempotent_dispatch_uses_sqlite_across_steps_and_instances(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    calls = []
+
+    class EchoParams(BaseModel):
+        value: str
+
+    async def echo(state, board, store, value):
+        calls.append(state.step)
+        return {"value": value}
+
+    spec = ToolSpec("test_echo", "test only", EchoParams, "read", True,
+                    frozenset({"bug_hunter"}))
+    register(spec, echo)
+    try:
+        state.step = 1
+        first = await dispatch("bug_hunter", "test_echo", {"value": "x"},
+                               state, board, store)
+        state.step = 2
+        second_store = ContentStore(store.db_path)
+        second = await dispatch("bug_hunter", "test_echo", {"value": "x"},
+                                state, board, second_store)
+        assert first == second
+        assert calls == [1]
+    finally:
+        REGISTRY.pop("test_echo", None)
+
+
+async def test_dispatch_timeout_is_structured_and_not_cached(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    calls = []
+
+    class SlowParams(BaseModel):
+        value: str
+
+    async def slow(state, board, store, value):
+        calls.append(value)
+        await asyncio.sleep(0.02)
+        return value
+
+    spec = ToolSpec("test_slow", "test only", SlowParams, "read", True,
+                    frozenset({"bug_hunter"}), timeout_s=0.001)
+    register(spec, slow)
+    try:
+        first = await dispatch("bug_hunter", "test_slow", {"value": "x"},
+                               state, board, store)
+        second = await dispatch("bug_hunter", "test_slow", {"value": "x"},
+                                state, board, store)
+        assert first.error["code"] == "TIMEOUT"
+        assert second.error["code"] == "TIMEOUT"
+        assert calls == ["x", "x"]
+    finally:
+        REGISTRY.pop("test_slow", None)
+
+
+def test_pack_result_truncates_and_fetches_original(tmp_path) -> None:
+    store = ContentStore(tmp_path / "db")
+    original = "long token sequence " * 2000
+    result = pack_result(original, store)
+
+    assert result.truncated is True
+    assert result.full_size == len(original)
+    assert result.ref_id is not None
+    assert count_tokens(result.content) <= 2000
+    assert "可用 fetch_original 查看" in result.content
+    assert store.get(result.ref_id) == original
+
+
+async def test_parse_context_emit_verify_and_dedupe(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    diff = FIXTURE.read_text(encoding="utf-8")
+    parsed = await dispatch("orchestrator", "parse_diff", {"diff": diff},
+                            state, board, store)
+    assert parsed.ok is True
+    assert len(board.hunks) == 1
+    assert len(board.decisions) == 1
+
+    context = await dispatch(
+        "security_auditor", "read_file_context", {"hunk_id": "h00", "lines": 5},
+        state, board, store,
+    )
+    assert context.ok is True
+    assert "4:     return db.query(f\"SELECT" in context.content
+
+    emitted = await dispatch(
+        "security_auditor", "emit_finding", finding_args(), state, board, store
+    )
+    assert emitted.ok is True
+    assert board.findings[0].id == EXPECTED_ID
+
+    board.hunks = []
+    verified = await dispatch(
+        "verifier", "verify_finding", {"finding_id": EXPECTED_ID}, state, board, store
+    )
+    verdict = json.loads(verified.content)
+    assert verdict["status"] == "confirmed"
+    assert verdict["code_exists"] is True
+
+    deduped = await dispatch(
+        "orchestrator", "dedupe_findings", {"finding_ids": [EXPECTED_ID]},
+        state, board, store,
+    )
+    assert json.loads(deduped.content) == [EXPECTED_ID]
+
+
+async def test_emit_finding_schema_error_is_not_dropped(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    result = await dispatch(
+        "security_auditor", "emit_finding", finding_args(line_start=5, line_end=4),
+        state, board, store,
+    )
+    assert result.ok is False
+    assert result.error["code"] == "INVALID_ARG"
+    assert "line_end must >= line_start" in result.error["message"]
+    assert board.findings == []
+
+
+async def test_verify_refutes_line_drift_from_original_diff(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    await dispatch(
+        "orchestrator", "parse_diff",
+        {"diff": FIXTURE.read_text(encoding="utf-8")}, state, board, store,
+    )
+    args = finding_args(line_start=5, line_end=5)
+    emitted = await dispatch("security_auditor", "emit_finding", args,
+                             state, board, store)
+    finding_id = json.loads(emitted.content)["id"]
+    verified = await dispatch("verifier", "verify_finding", {"finding_id": finding_id},
+                              state, board, store)
+    verdict = json.loads(verified.content)
+    assert verdict["code_exists"] is False
+    assert verdict["status"] == "refuted"
+
+
+async def test_post_review_comment_defaults_to_preview(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    result = await dispatch(
+        "orchestrator", "post_review_comment", {"run_id": "run-1"},
+        state, board, store,
+    )
+    payload = json.loads(result.content)
+    assert payload["dry_run"] is True
+    assert payload["published"] is False
+    assert payload["preview"]["findings"] == []
+
+
+def test_runtime_does_not_import_business_tools() -> None:
+    for path in Path("review_runtime/runtime").glob("*.py"):
+        assert "review_runtime.tools" not in path.read_text(encoding="utf-8"), path

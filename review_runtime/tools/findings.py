@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+import hashlib
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from review_runtime.config import DEDUP_IOU_THRESHOLD
+from review_runtime.models import (
+    Blackboard,
+    Finding,
+    RunState,
+    ToolResult,
+    ToolSpec,
+    Verdict,
+)
+from review_runtime.runtime.errors import error_result
+from review_runtime.runtime.store import ContentStore
+from review_runtime.runtime.tools import register
+from review_runtime.tools.diff import (
+    REVIEWER_ROLES,
+    _parse_diff_document,
+    fetch_original,
+    original_diff_ref,
+)
+
+
+class EmitFindingParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file: str
+    line_start: int
+    line_end: int
+    category: str
+    rule_id: str | None = None
+    severity: str
+    evidence: str
+    trigger: str
+    suggestion: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    author_role: str
+    step: int
+
+
+class VerifyFindingParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    finding_id: str
+
+
+class DedupeFindingsParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    finding_ids: list[str]
+
+
+def _finding_id(author_role: str, file: str, line_start: int,
+                line_end: int, category: str) -> str:
+    value = f"{author_role}:{file}:{line_start}:{line_end}:{category}"
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+async def emit_finding(state: RunState, board: Blackboard, store: ContentStore,
+                       **args):
+    try:
+        finding = Finding(
+            id=_finding_id(
+                args["author_role"], args["file"], args["line_start"],
+                args["line_end"], args["category"],
+            ),
+            **args,
+        )
+    except ValidationError as exc:
+        return error_result(
+            "INVALID_ARG", str(exc), "按 Finding schema 修正后重新提交该条 finding"
+        )
+    existing = next((item for item in board.findings if item.id == finding.id), None)
+    if existing is None:
+        board.findings.append(finding)
+        return finding
+    return existing
+
+
+def _iou(a: Finding, b: Finding) -> float:
+    if a.file != b.file:
+        return 0.0
+    intersection = max(0, min(a.line_end, b.line_end) - max(a.line_start, b.line_start) + 1)
+    union = max(a.line_end, b.line_end) - min(a.line_start, b.line_start) + 1
+    return intersection / union if union else 0.0
+
+
+def _is_duplicate(a: Finding, b: Finding) -> bool:
+    return (
+        a.category == b.category and _iou(a, b) > DEDUP_IOU_THRESHOLD
+    ) or bool(a.rule_id and a.rule_id == b.rule_id and a.file == b.file)
+
+
+async def verify_finding(finding_id: str, state: RunState,
+                         board: Blackboard, store: ContentStore):
+    finding = next((item for item in board.findings if item.id == finding_id), None)
+    if finding is None:
+        return error_result(
+            "NOT_FOUND", f"finding_id={finding_id} 不存在", "先确认已提交的 finding id"
+        )
+    ref_id = original_diff_ref(board)
+    if ref_id is None:
+        return error_result(
+            "NOT_FOUND", "缺少原始 diff 引用", "先由 orchestrator 调用 parse_diff"
+        )
+    original = await fetch_original(ref_id, store)
+    if isinstance(original, ToolResult):
+        return original
+    parsed = _parse_diff_document(original)
+    same_file = [hunk for hunk in parsed.hunks if hunk.file == finding.file]
+    hunk = next((
+        item for item in same_file
+        if item.line_start <= finding.line_end and item.line_end >= finding.line_start
+    ), None)
+    evidence_source = ""
+    if hunk:
+        added_lines = set(parsed.added_lines.get(hunk.hunk_id, []))
+        evidence_source = "\n".join(
+            text for number, text in parsed.source_lines.get(hunk.hunk_id, [])
+            if number in added_lines and finding.line_start <= number <= finding.line_end
+        )
+    code_exists = bool(evidence_source and finding.evidence in evidence_source)
+    trigger_valid = code_exists and bool(finding.trigger.strip())
+    fix_safe = code_exists and bool(finding.suggestion.strip())
+    if not code_exists:
+        status = "refuted"
+        reason = "原始 diff 中未找到与行号和 evidence 同时匹配的代码"
+    elif trigger_valid and fix_safe:
+        status = "confirmed"
+        reason = "原始 diff 的行号与 evidence 匹配，trigger 和 suggestion 完整"
+    else:
+        status = "downgraded"
+        reason = "代码存在，但 trigger 或 suggestion 不完整"
+    verdict = Verdict(
+        finding_id=finding_id,
+        status=status,
+        code_exists=code_exists,
+        trigger_valid=trigger_valid,
+        fix_safe=fix_safe,
+        reason=reason,
+    )
+    board.verdicts.append(verdict)
+    return verdict
+
+
+async def dedupe_findings(finding_ids: list[str], state: RunState,
+                          board: Blackboard, store: ContentStore):
+    selected = []
+    for finding_id in finding_ids:
+        finding = next((item for item in board.findings if item.id == finding_id), None)
+        if finding is None:
+            return error_result(
+                "NOT_FOUND", f"finding_id={finding_id} 不存在", "从黑板 finding 列表选择 id"
+            )
+        if not any(_is_duplicate(finding, kept) for kept in selected):
+            selected.append(finding)
+    return [finding.id for finding in selected]
+
+
+def register_tools() -> None:
+    register(ToolSpec(
+        name="emit_finding",
+        description="有原始代码证据时提交结构化 finding；没有证据或 schema 不合法时不要强行提交；返回带稳定 id 的 Finding。",
+        params=EmitFindingParams,
+        risk="write",
+        idempotent=True,
+        allowed_roles=REVIEWER_ROLES,
+    ), emit_finding)
+    register(ToolSpec(
+        name="verify_finding",
+        description="Verifier 核对 finding 时必须使用，内部会 fetch_original；不要参考审查者 thought；返回三问 Verdict。",
+        params=VerifyFindingParams,
+        risk="read",
+        idempotent=True,
+        allowed_roles=frozenset({"verifier"}),
+    ), verify_finding)
+    register(ToolSpec(
+        name="dedupe_findings",
+        description="Orchestrator 汇总前按确定性规则去重；不要用语义相似度替代；返回保留的 finding id 列表。",
+        params=DedupeFindingsParams,
+        risk="read",
+        idempotent=True,
+        allowed_roles=frozenset({"orchestrator"}),
+    ), dedupe_findings)

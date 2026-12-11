@@ -1,0 +1,38 @@
+from dataclasses import dataclass
+from typing import Literal
+
+from review_runtime.models import ToolResult
+
+
+@dataclass(frozen=True)
+class Recovery:
+    strategy: Literal["feed_back", "backoff", "repair", "blocked"]
+    max_attempts: int
+
+
+RECOVERY = {
+    "INVALID_ARG": Recovery("feed_back", 1),
+    "TIMEOUT": Recovery("backoff", 3),
+    "RATE_LIMIT": Recovery("backoff", 3),
+    "PARSE_ERROR": Recovery("repair", 1),
+    "PERMISSION_DENIED": Recovery("blocked", 0),
+    "DIFF_UNPARSABLE": Recovery("blocked", 0),
+    "NOT_FOUND": Recovery("feed_back", 1),
+}
+
+
+def classify(code: str) -> Recovery:
+    return RECOVERY[code]
+
+
+def error_result(code: str, message: str, hint: str) -> ToolResult:
+    return ToolResult(
+        ok=False,
+        content="",
+        error={
+            "code": code,
+            "retryable": classify(code).strategy != "blocked",
+            "message": message,
+            "hint": hint,
+        },
+    )

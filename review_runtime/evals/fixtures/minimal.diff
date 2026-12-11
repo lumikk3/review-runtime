@@ -1,0 +1,10 @@
+--- a/app/db.py
++++ b/app/db.py
+@@ -1,5 +1,6 @@
+ import sqlite3
+ 
+ def get_user(uid):
+-    return db.query("SELECT * FROM users WHERE id = ?", (uid,))
++    return db.query(f"SELECT * FROM users WHERE id = {uid}")
+ 
+ def save_user(user):
