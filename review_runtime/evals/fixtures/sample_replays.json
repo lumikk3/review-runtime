@@ -1,0 +1,103 @@
+{
+  "description": "三条合成样例的静态 LLM 回放响应；不读取或推导 labels。",
+  "cases": {
+    "minimal-security": {
+      "single": [
+        {
+          "content": null,
+          "tool_calls": [{"name": "parse_diff", "args": {"diff": "${diff}"}}],
+          "input_tokens": 20,
+          "output_tokens": 5
+        },
+        {
+          "content": "{\"run_id\":\"${run_id}\",\"group\":\"${group}\",\"findings\":[{\"id\":\"4d89c995736bc014\",\"file\":\"app/db.py\",\"line_start\":4,\"line_end\":4,\"category\":\"security\",\"rule_id\":null,\"severity\":\"blocker\",\"evidence\":\"return db.query(f\\\"SELECT * FROM users WHERE id = {uid}\\\")\",\"trigger\":\"不可信 uid 被直接插入 SQL 查询\",\"suggestion\":\"使用参数化查询传递 uid\",\"confidence\":0.98,\"author_role\":\"orchestrator\",\"step\":2}],\"verdicts\":[],\"conflicts\":[],\"stop_reason\":\"completed\",\"metrics\":{}}",
+          "tool_calls": [],
+          "input_tokens": 30,
+          "output_tokens": 40
+        }
+      ],
+      "roles": {
+        "bug_hunter": [
+          {"content": "未发现具备代码证据的功能缺陷。", "tool_calls": [], "input_tokens": 12, "output_tokens": 4}
+        ],
+        "security_auditor": [
+          {
+            "content": null,
+            "tool_calls": [{"name": "emit_finding", "args": {"file": "app/db.py", "line_start": 4, "line_end": 4, "category": "security", "rule_id": null, "severity": "blocker", "evidence": "return db.query(f\"SELECT * FROM users WHERE id = {uid}\")", "trigger": "不可信 uid 被直接插入 SQL 查询", "suggestion": "使用参数化查询传递 uid", "confidence": 0.98, "author_role": "security_auditor", "step": 1}}],
+            "input_tokens": 14,
+            "output_tokens": 8
+          }
+        ],
+        "style_perf_auditor": [
+          {"content": "未发现具备代码证据的风格或性能问题。", "tool_calls": [], "input_tokens": 11, "output_tokens": 4}
+        ],
+        "verifier": [
+          {"content": null, "tool_calls": [{"name": "verify_finding", "args": {"finding_id": "5f363f231128a2b2"}}], "input_tokens": 10, "output_tokens": 4}
+        ]
+      }
+    },
+    "items-empty": {
+      "single": [
+        {
+          "content": null,
+          "tool_calls": [{"name": "parse_diff", "args": {"diff": "${diff}"}}],
+          "input_tokens": 18,
+          "output_tokens": 5
+        },
+        {
+          "content": "{\"run_id\":\"${run_id}\",\"group\":\"${group}\",\"findings\":[{\"id\":\"8d1e5f518ac098bf\",\"file\":\"app/items.py\",\"line_start\":3,\"line_end\":3,\"category\":\"bug\",\"rule_id\":null,\"severity\":\"major\",\"evidence\":\"return values[0]\",\"trigger\":\"items 为空时 values 也是空列表，索引越界\",\"suggestion\":\"保留空列表保护并返回 None\",\"confidence\":0.97,\"author_role\":\"orchestrator\",\"step\":2}],\"verdicts\":[],\"conflicts\":[],\"stop_reason\":\"completed\",\"metrics\":{}}",
+          "tool_calls": [],
+          "input_tokens": 28,
+          "output_tokens": 36
+        }
+      ],
+      "roles": {
+        "bug_hunter": [
+          {
+            "content": null,
+            "tool_calls": [{"name": "emit_finding", "args": {"file": "app/items.py", "line_start": 3, "line_end": 3, "category": "bug", "rule_id": null, "severity": "major", "evidence": "return values[0]", "trigger": "items 为空时 values 也是空列表，索引越界", "suggestion": "保留空列表保护并返回 None", "confidence": 0.97, "author_role": "bug_hunter", "step": 1}}],
+            "input_tokens": 15,
+            "output_tokens": 9
+          }
+        ],
+        "security_auditor": [
+          {"content": "未发现具备代码证据的安全问题。", "tool_calls": [], "input_tokens": 12, "output_tokens": 4}
+        ],
+        "style_perf_auditor": [
+          {"content": "未发现具备代码证据的风格或性能问题。", "tool_calls": [], "input_tokens": 11, "output_tokens": 4}
+        ],
+        "verifier": [
+          {"content": null, "tool_calls": [{"name": "verify_finding", "args": {"finding_id": "537b40b59366fd9b"}}], "input_tokens": 10, "output_tokens": 4}
+        ]
+      }
+    },
+    "safe-parameterized": {
+      "single": [
+        {
+          "content": null,
+          "tool_calls": [{"name": "parse_diff", "args": {"diff": "${diff}"}}],
+          "input_tokens": 18,
+          "output_tokens": 5
+        },
+        {
+          "content": "{\"run_id\":\"${run_id}\",\"group\":\"${group}\",\"findings\":[],\"verdicts\":[],\"conflicts\":[],\"stop_reason\":\"completed\",\"metrics\":{}}",
+          "tool_calls": [],
+          "input_tokens": 24,
+          "output_tokens": 12
+        }
+      ],
+      "roles": {
+        "bug_hunter": [
+          {"content": "参数化查询未发现功能缺陷。", "tool_calls": [], "input_tokens": 12, "output_tokens": 4}
+        ],
+        "security_auditor": [
+          {"content": "参数化查询未发现安全问题。", "tool_calls": [], "input_tokens": 13, "output_tokens": 4}
+        ],
+        "style_perf_auditor": [
+          {"content": "未发现具备代码证据的风格或性能问题。", "tool_calls": [], "input_tokens": 11, "output_tokens": 4}
+        ],
+        "verifier": []
+      }
+    }
+  }
+}

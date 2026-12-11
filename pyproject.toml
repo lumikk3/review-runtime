@@ -21,7 +21,10 @@ include = ["review_runtime*"]
 
 [tool.setuptools.package-data]
 "review_runtime" = ["roles/*.md"]
-"review_runtime.evals" = ["fixtures/*.jsonl", "fixtures/*.diff", "faults.yaml"]
+"review_runtime.evals" = [
+    "dataset.yaml", "faults.yaml", "fixtures/*.diff", "fixtures/*.json",
+    "fixtures/*.jsonl", "fixtures/*.yaml",
+]
 "review_runtime.tools" = ["team_rules.json"]
 
 [tool.pytest.ini_options]

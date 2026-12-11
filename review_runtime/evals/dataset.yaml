@@ -1,0 +1,8 @@
+# 真实评测数据集空模板。真实 PR 与标注由使用者提供，请勿用样例代替。
+# cases 中每项字段：
+#   case_id: 全局唯一的样例标识。
+#   diff_path: unified diff 文件路径。
+#   labels: 人工确认的真实缺陷列表；每个标签包含 file、line_start、line_end、
+#           category（bug/security/performance/style）和 severity。
+#   is_negative: 是否为本不应产生 finding 的负例。
+cases: []

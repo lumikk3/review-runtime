@@ -37,3 +37,27 @@ class Config:
     group: str = "A"
     dry_run: bool = True
     llm_model: str = "gpt-4o-mini"
+
+
+GROUP_CONFIGS: dict[str, dict[str, bool | int | None]] = {
+    "A": {
+        "multi_role": False, "context_budget": False,
+        "self_review_rounds": 0, "verifier_independent": None,
+    },
+    "B": {
+        "multi_role": False, "context_budget": True,
+        "self_review_rounds": 0, "verifier_independent": None,
+    },
+    "C": {
+        "multi_role": False, "context_budget": True,
+        "self_review_rounds": 2, "verifier_independent": None,
+    },
+    "D": {
+        "multi_role": True, "context_budget": True,
+        "self_review_rounds": 0, "verifier_independent": True,
+    },
+    "Dprime": {
+        "multi_role": True, "context_budget": True,
+        "self_review_rounds": 0, "verifier_independent": False,
+    },
+}

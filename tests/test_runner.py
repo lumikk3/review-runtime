@@ -1,0 +1,111 @@
+import json
+import sys
+from pathlib import Path
+
+from review_runtime.config import GROUP_CONFIGS
+from review_runtime.evals.metrics import METRIC_KEYS, SAMPLE_WARNING, SAMPLE_DATASET
+from review_runtime.evals.metrics import main as metrics_main
+from review_runtime.evals.runner import DiskCachingClient, run_experiments
+from review_runtime.llm import LLMResponse
+from review_runtime.models import Message
+
+
+async def test_disk_cache_is_shared_across_client_instances(tmp_path) -> None:
+    class CountingClient:
+        def __init__(self):
+            self.calls = 0
+
+        async def generate(self, messages, tools):
+            self.calls += 1
+            return LLMResponse("cached", [], 3, 2)
+
+    messages = [Message("user", "same input", 2, "goal")]
+    first = CountingClient()
+    cached = DiskCachingClient(first, tmp_path)
+    await cached.generate(messages, [])
+    await cached.generate(messages, [])
+    assert first.calls == 1
+
+    second = CountingClient()
+    resumed = DiskCachingClient(second, tmp_path)
+    response = await resumed.generate(messages, [])
+    assert second.calls == 0
+    assert response.content == "cached"
+    assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+def test_group_configs_change_only_the_declared_variable() -> None:
+    assert tuple(GROUP_CONFIGS) == ("A", "B", "C", "D", "Dprime")
+    assert GROUP_CONFIGS["A"] == {
+        "multi_role": False, "context_budget": False,
+        "self_review_rounds": 0, "verifier_independent": None,
+    }
+    assert GROUP_CONFIGS["B"]["context_budget"] is True
+    assert GROUP_CONFIGS["C"]["self_review_rounds"] == 2
+    assert GROUP_CONFIGS["D"]["multi_role"] is True
+    assert GROUP_CONFIGS["D"]["verifier_independent"] is True
+    assert GROUP_CONFIGS["Dprime"]["verifier_independent"] is False
+
+
+def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "reports"
+    traces = tmp_path / "traces"
+
+    result = run_experiments(
+        tuple(GROUP_CONFIGS), str(SAMPLE_DATASET), out, traces
+    )
+
+    assert result["warning"] == SAMPLE_WARNING
+    assert len(result["runs"]) == 15
+    assert len(list(traces.glob("*.jsonl"))) == 15
+    assert len({run["run_id"] for run in result["runs"]}) == 15
+    assert set(result["group_summaries"]) == set(GROUP_CONFIGS)
+    for run in result["runs"]:
+        assert tuple(run["metrics"]) == METRIC_KEYS
+        assert all(type(value) is float for value in run["metrics"].values())
+        assert Path(run["trace"]).is_file()
+    saved = json.loads((out / "experiments.json").read_text(encoding="utf-8"))
+    assert saved["warning"] == SAMPLE_WARNING
+    assert len(saved["runs"]) == 15
+
+    by_case_group = {(run["case_id"], run["group"]): run for run in result["runs"]}
+    assert by_case_group[("minimal-security", "A")]["metrics"]["recall"] == 1.0
+    assert by_case_group[("items-empty", "D")]["metrics"]["recall"] == 1.0
+    assert by_case_group[("safe-parameterized", "Dprime")]["metrics"]["false_positive_rate"] == 0.0
+    b_run = by_case_group[("minimal-security", "B")]["run_id"]
+    c_run = by_case_group[("minimal-security", "C")]["run_id"]
+
+    def orchestrator_responses(run_id):
+        records = [
+            json.loads(line)
+            for line in (traces / f"{run_id}.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
+        return [
+            record for record in records
+            if record.get("type") == "llm_response"
+            and record.get("role") == "orchestrator"
+        ]
+
+    assert len(orchestrator_responses(b_run)) == 2
+    assert len(orchestrator_responses(c_run)) == 4
+
+    rerun = run_experiments(tuple(GROUP_CONFIGS), str(SAMPLE_DATASET), out, traces)
+    rerun_by_case_group = {
+        (run["case_id"], run["group"]): run for run in rerun["runs"]
+    }
+    assert rerun_by_case_group[("minimal-security", "D")]["metrics"]["recall"] == 1.0
+    assert len(list(traces.glob("*.jsonl"))) == 15
+
+    monkeypatch.setattr(sys, "argv", [
+        "metrics", "--from-trace", str(traces), "--dataset", str(SAMPLE_DATASET),
+    ])
+    metrics_main()
+    cli_result = json.loads(capsys.readouterr().out)
+    assert cli_result["warning"] == SAMPLE_WARNING
+    assert len(cli_result["runs"]) == 15
+    assert all(
+        tuple(run["metrics"]) == METRIC_KEYS for run in cli_result["runs"]
+    )

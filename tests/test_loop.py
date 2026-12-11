@@ -327,6 +327,49 @@ async def test_destructive_tools_pause_then_resume_after_confirmation(
         REGISTRY[tool_name] = original
 
 
+async def test_group_a_skips_active_budget_and_group_b_enables_it(
+    tmp_path, monkeypatch
+) -> None:
+    diff = FIXTURE.read_text(encoding="utf-8")
+    calls = []
+
+    async def tracked_budget(messages, budget, store, client):
+        calls.append((budget, len(messages)))
+        return list(messages)
+
+    monkeypatch.setattr("review_runtime.runtime.loop.apply_budget", tracked_budget)
+    client_a = SequenceClient([
+        tool_response("list_hunks", {}), final_response(diff),
+    ])
+    report_a = await run_review(
+        diff, Config(group="A"), client_a, TraceWriter(data_dir=tmp_path / "a")
+    )
+    assert report_a.stop_reason == "completed"
+    assert calls == []
+
+    client_b = SequenceClient([
+        tool_response("list_hunks", {}), final_response(diff),
+    ])
+    report_b = await run_review(
+        diff, Config(group="B"), client_b, TraceWriter(data_dir=tmp_path / "b")
+    )
+    assert report_b.stop_reason == "completed"
+    assert len(calls) == 2
+
+
+async def test_group_c_performs_exactly_two_self_review_rounds(tmp_path) -> None:
+    diff = FIXTURE.read_text(encoding="utf-8")
+    client = SequenceClient([final_response(diff) for _ in range(3)])
+    trace = TraceWriter(data_dir=tmp_path)
+
+    report = await run_review(diff, Config(group="C"), client, trace)
+    _, board = trace.resume(report.run_id)
+
+    assert report.stop_reason == "completed"
+    assert client.calls == 3
+    assert "self_review:2" in board.decisions
+
+
 def test_loop_uses_explicit_phase_machine() -> None:
     source = inspect.getsource(run_review)
     assert "while True" not in source

@@ -1,0 +1,7 @@
+--- a/app/items.py
++++ b/app/items.py
+@@ -1,2 +1,3 @@
+ def first_item(items):
+-    return items[0] if items else None
++    values = items or []
++    return values[0]

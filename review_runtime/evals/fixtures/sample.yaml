@@ -1,0 +1,24 @@
+# 仅用于冒烟测试的三条合成样例，不是真实 PR 标注，不可用于真实评测结论。
+cases:
+  - case_id: minimal-security
+    diff_path: evals/fixtures/minimal.diff
+    labels:
+      - file: app/db.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  - case_id: items-empty
+    diff_path: evals/fixtures/items_empty.diff
+    labels:
+      - file: app/items.py
+        line_start: 3
+        line_end: 3
+        category: bug
+        severity: major
+    is_negative: false
+  - case_id: safe-parameterized
+    diff_path: evals/fixtures/safe_parameterized.diff
+    labels: []
+    is_negative: true

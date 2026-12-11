@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from review_runtime.config import CONCURRENCY, Config
+from review_runtime.config import CONCURRENCY, GROUP_CONFIGS, Config
 from review_runtime.llm import LLMClient, OpenAICompatibleClient
 from review_runtime.models import (
     Blackboard,
@@ -148,12 +148,17 @@ def reviewer_messages(role: str, diff: str) -> list[Message]:
     ]
 
 
-def verifier_messages(finding: Finding, original_diff: str) -> list[Message]:
+def verifier_messages(finding: Finding, original_diff: str,
+                      reviewer_thought: str | None = None) -> list[Message]:
     prompt = _prompt("verifier")
-    goal = json.dumps({
+    payload = {
         "finding": finding.model_dump(mode="json"),
         "fetch_original_result": original_diff,
-    }, ensure_ascii=False, sort_keys=True)
+    }
+    if reviewer_thought is not None:
+        prompt += "\nDprime 消融组允许参考下列审查者 thought，但仍须核对原始 diff。"
+        payload["reviewer_thought"] = reviewer_thought
+    goal = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return [
         _message("system", prompt, "instruction"),
         _message("user", goal, "goal"),
@@ -266,12 +271,16 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
     from review_runtime.aggregation.report import build_report, resolve_conflicts
 
     semaphore = asyncio.Semaphore(CONCURRENCY)
+    histories: dict[str, list[Message]] = {}
 
     async def bounded(role: str) -> RunState:
         async with semaphore:
-            return await _run_role(
-                role, reviewer_messages(role, diff), client, trace, board, store, state
+            messages = reviewer_messages(role, diff)
+            reviewer_state = await _run_role(
+                role, messages, client, trace, board, store, state
             )
+            histories[role] = list(messages)
+            return reviewer_state
 
     reviewer_states = await asyncio.gather(
         *(bounded(role) for role in _REVIEWER_ROLES)
@@ -284,13 +293,18 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
     ref_id = _original_ref(board)
     if ref_id is None:
         raise ValueError("Multi-role review requires the original diff reference")
+    independent = bool(GROUP_CONFIGS[config.group]["verifier_independent"])
     verifier_client = client
-    if isinstance(client, OpenAICompatibleClient):
+    source_client = getattr(client, "client", client)
+    if independent and isinstance(source_client, OpenAICompatibleClient):
         verifier_client = OpenAICompatibleClient(
-            model=os.getenv("LLM_MODEL_VERIFIER") or client.model,
-            base_url=client.base_url,
-            api_key=client.api_key,
+            model=os.getenv("LLM_MODEL_VERIFIER") or source_client.model,
+            base_url=source_client.base_url,
+            api_key=source_client.api_key,
         )
+        wrap = getattr(client, "wrap", None)
+        if wrap is not None:
+            verifier_client = wrap(verifier_client)
     for finding in list(board.findings):
         original = await dispatch(
             "verifier", "fetch_original", {"ref_id": ref_id}, state, board, store
@@ -300,7 +314,16 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
             state.phase = "FAILED"
             trace.checkpoint(state, board)
             return build_report(state, board, config.group)
-        messages = verifier_messages(finding, original.content)
+        reviewer_thought = None
+        if not independent:
+            reviewer_thought = "\n".join(
+                message.content
+                for message in histories.get(finding.author_role, [])
+                if message.role == "assistant"
+            )
+        messages = verifier_messages(
+            finding, original.content, reviewer_thought=reviewer_thought
+        )
         verifier_state = await _run_role(
             "verifier", messages, verifier_client, trace, board, store, state
         )

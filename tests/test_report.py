@@ -146,3 +146,5 @@ def test_cli_group_a_uses_packaged_diff_and_replay_without_api_key(
     run_id = _run_id(diff)
     assert report["run_id"] == run_id
     assert json.loads((tmp_path / "reports" / f"{run_id}.json").read_text(encoding="utf-8"))
+    assert json.loads((tmp_path / "reports" / "review.json").read_text(encoding="utf-8"))["run_id"] == run_id
+    assert (tmp_path / "reports" / "review.md").is_file()

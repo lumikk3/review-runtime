@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 from dataclasses import asdict
 from pathlib import Path
 
@@ -54,6 +55,9 @@ def main() -> None:
         client = create_client(run_id, data_dir=trace.data_dir)
         config = Config(group=args.group, dry_run=args.dry_run)
         report = asyncio.run(run_review(diff, config, client, trace))
+        output = Path("reports")
+        shutil.copyfile(output / f"{run_id}.json", output / "review.json")
+        shutil.copyfile(output / f"{run_id}.md", output / "review.md")
         print(report.model_dump_json(indent=2))
         return
     if args.command == "replay":

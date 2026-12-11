@@ -1,13 +1,14 @@
 # STATUS
-current_phase: 3
+current_phase: 4
 phase_status: passed
-last_verified_at: 2026-12-12T05:05:50+08:00
+last_verified_at: 2026-12-12T06:49:50+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
 - phase1: context budget + tool dispatch + business tools (commit a1dc509)
 - phase2: loop control + error recovery + fault matrix (commit 77e3047)
-- phase3: M5 roles + shared blackboard + aggregation + CLI
+- phase3: M5 roles + shared blackboard + aggregation + CLI (commit 619e300)
+- phase4: dataset template + sample fixtures + five-group runner + metrics + README
 
 ## in_progress
 - none
@@ -26,10 +27,15 @@ last_verified_at: 2026-12-12T05:05:50+08:00
 - 为不改变数据契约，循环的报告、待执行工具、最近错误、水位、恢复次数和角色 Fact 以带前缀的结构化字符串保存在 Blackboard.decisions，并随 checkpoint 恢复。
 - run_id 使用 review-<sha256(diff)[:16]>，非 A 组追加小写 group 后缀以隔离 trace；同一 trace 的终态再次运行直接返回已有结果，不重复调用 LLM。
 - needs_human 用于工具暂停与冲突报告；工具暂停时 RunState.stop_reason 保持空，再次调用 run_review 表示 CLI 已确认，只放行检查点中等待的那一个工具调用。
-- D 组由 orchestrator 解析 diff，三视角通过 asyncio.gather + Semaphore(3) 并行，Verifier 仅接收 Finding、原始 diff 和 verifier.md；真实 API 客户端的 Verifier 模型读取 LLM_MODEL_VERIFIER。
+- D/Dprime 由 orchestrator 解析 diff，三视角通过 asyncio.gather + Semaphore(3) 并行；D 的 Verifier 仅接收 Finding、原始 diff 和 verifier.md，Dprime 仅额外接收对应审查者 thought。真实 API 客户端的独立 Verifier 模型读取 LLM_MODEL_VERIFIER，磁盘缓存包装不会绕过该选择。
 - 汇总层使用确定性 IoU/rule_id 去重；冲突保留双方证据并标 needs_human，refuted finding 丢弃，低置信度 finding 降为 nit。
-- build_report 在当前工作目录写 reports/<run_id>.json 与 .md；CLI 的 evals/... 相对路径在当前目录不存在时回退到包内。
+- build_report 在当前工作目录写 reports/<run_id>.json 与 .md；CLI review 另写 reports/review.json 与 review.md 别名，evals/... 相对路径在当前目录不存在时回退到包内。
 - faults.csv 的 expected/actual 是确定性故障行为验收，不是真实 PR 评审指标；本阶段未生成或伪造真实 PR 指标。
+- GROUP_CONFIGS 是五组实验唯一配置表；A 仅关闭主动摘要/裁剪而保留 token 硬限，B 开启预算，C 接受报告前追加两轮自查，D/Dprime 使用多角色。
+- dataset.yaml 保持 cases: [] 空模板；缺失或空数据集回退到三条合成 sample.yaml。样例 replay 不读取 labels，所有样例输出均标注「样例数据，非真实评测结果」。
+- runner 为每个 case/group 使用独立 trace 与 ContentStore；样例重跑会重置工具幂等 SQLite，但保留 sha256(messages+tools) LLM JSON 磁盘缓存。
+- 七类指标展开为九个 float key；命中要求 file+category+闭区间 IoU>0.50，P95 使用 nearest-rank，零分母为 0.0。成本按 gpt-4o-mini 输入 $0.15/M、输出 $0.60/M 的显式假设计算。
+- compute_metrics 只读 TraceEvent 与 labels；CLI 从同一 JSONL 最后 checkpoint 动态附加 findings、verdicts、stop_reason 和上下文峰值，不修改 TraceEvent/Config 契约，也不从报告文本算指标。
 
 ## next_step
-- phase4: 等待用户确认后实现实验 runner、数据集模板与七项指标。
+- 等待用户明确选择 Phase 5.x 可选补丁；默认不执行。

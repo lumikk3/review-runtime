@@ -165,6 +165,24 @@ async def test_d_group_runs_three_perspectives_in_parallel_with_isolated_verifie
     assert "asyncio.Semaphore(CONCURRENCY)" in inspect.getsource(run_multi_role)
 
 
+async def test_dprime_verifier_receives_only_the_ablated_reviewer_thought(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    diff = FIXTURE.read_text(encoding="utf-8")
+    trace = TraceWriter(data_dir=tmp_path / "data")
+    client = ConcurrentRoleClient(diff)
+
+    report = await run_review(diff, Config(group="Dprime"), client, trace)
+
+    assert report.stop_reason == "completed"
+    verifier_history = client.histories["verifier"][0]
+    payload = json.loads(verifier_history[1].content)
+    assert "reviewer_thought" in payload
+    assert "emit_finding" in payload["reviewer_thought"]
+    assert "Dprime" in verifier_history[0].content
+
+
 async def test_d_group_replay_produces_expected_security_report(
     tmp_path, monkeypatch
 ) -> None:

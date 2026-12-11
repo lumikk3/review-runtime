@@ -1,0 +1,121 @@
+# review-runtime
+
+一个以 unified diff 为输入的轻量代码评审 Agent Runtime。技术主体是上下文预算、工具分发、循环控制、错误恢复和角色隔离；代码评审是这些机制的承载场景。
+
+## 架构
+
+```text
+unified diff
+    │
+    ▼
+CLI / 五组实验 runner ──────► GROUP_CONFIGS（唯一实验配置表）
+    │
+    ▼
+PLAN → ACT → OBSERVE 状态机 ──────► Trace JSONL（唯一事实来源）
+    │                                  ├─ trace_event
+    │                                  ├─ llm_response
+    │                                  └─ checkpoint → resume / replay / metrics
+    ├─► Context Budget
+    │     ├─ normal / soft / hard / overflow
+    │     └─ 摘要、裁剪、原文 ContentStore 回取
+    │
+    ├─► Tool Registry → 权限、参数校验、幂等、超时、结构化错误
+    │
+    └─► Shared Blackboard
+          ├─ 单角色：orchestrator
+          └─ 多角色：bug / security / style-perf 并行审查
+                        ↓ 结构化 Finding + 原始 diff
+                     Verifier → 去重、冲突处理、ReviewReport
+
+Trace JSONL + labels → compute_metrics → experiments.json / stdout
+SQLite 仅保存 ContentStore 与 trace 索引，不替代 JSONL 事实来源。
+```
+
+## 安装与单次运行
+
+需要 Python 3.11+。
+
+```bash
+python -m pip install -e .
+python -m pytest -q
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+```
+
+CLI 在 `reports/` 写入 `<run_id>.json`、`<run_id>.md`，并复制为 `review.json`、`review.md`。`run_id` 是 diff 内容与实验组的确定性 SHA-256 标识；同一 trace 的终态再次运行会直接恢复，不重复请求模型。
+
+未设置 `LLM_API_KEY` 时使用 `ReplayClient`；设置后使用 OpenAI 兼容客户端。可通过 `LLM_MODEL`、`LLM_BASE_URL`、`LLM_MODEL_VERIFIER` 和 `REVIEW_DATA_DIR` 配置运行。
+
+## 五组对照实验
+
+五组由 `GROUP_CONFIGS` 一张配置表驱动，runner 不复制实验实现。
+
+| group | 角色 | 主动上下文预算 | 自我复查 | Verifier 独立性 |
+|---|---|---|---|---|
+| A | 单角色 | off | 0 | n/a |
+| B | 单角色 | on | 0 | n/a |
+| C | 单角色 | on | 2 | n/a |
+| D | 多角色 | on | 0 | on，不接收审查者 thought |
+| Dprime | 多角色 | on | 0 | off，仅放开对应审查者 thought |
+
+A 的 `off` 只表示不执行主动摘要与裁剪；token 硬上限和 overflow 终止仍然保留，避免无界运行。C 的两轮复查都要求返回完整、可校验的 `ReviewReport`，不是额外空转。
+
+运行规格中的样例验收：
+
+```bash
+python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset evals/fixtures/sample.yaml --out reports/
+python -m review_runtime.evals.metrics --from-trace traces/
+```
+
+runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.json` 写入 `reports/`；可用 `--trace-dir` 修改 trace 目录。三条样例乘五组共 15 个 run。样例响应来自静态回放文件，不读取 labels 生成 finding。样例与真实客户端统一以 `sha256(messages + tools)` 为键，将 LLM JSON 响应落盘到每次 run 的 `llm_cache/`；后续运行默认命中缓存，不重复调用客户端。
+
+**样例输出显式标注「样例数据，非真实评测结果」。这些数值只能证明跑批和计算链路可运行，不能作为真实模型效果或简历指标。**
+
+## 数据集
+
+`review_runtime/evals/dataset.yaml` 是空模板。真实 PR 与人工标注由使用者提供，项目不会自动抓取、编造或为了改善分数修改标注。默认数据集为空或缺失样例内容时，加载器回退到 `evals/fixtures/sample.yaml` 的三条合成冒烟样例。
+
+```yaml
+cases:
+  - case_id: pr-001
+    diff_path: evals/fixtures/minimal.diff
+    labels:
+      - file: app/db.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+```
+
+加载器校验 case 字段、唯一 `case_id`、diff 路径、标签字段、类别、严重度和行号区间。`category` 为 `bug/security/performance/style`，`severity` 为 `blocker/major/minor/nit`。
+
+## 指标口径
+
+规格中的七类指标展开为九个 float key：
+
+| key | 计算方式 |
+|---|---|
+| `recall` | 至少被一个 finding 命中的 label 数 / label 总数 |
+| `false_positive_rate` | 未命中任何 label 的 finding 数 / finding 总数 |
+| `line_accuracy` | 文件和类别相同，且完整行号区间落入同一 label 区间的 finding 比例 |
+| `hallucinated_findings` | 终态 Verdict 中 `code_exists=false` 的去重 finding 数 |
+| `context_peak_tokens` | trace 中记录的运行上下文峰值 |
+| `cumulative_tokens` | 所有 TraceEvent 的输入与输出 token 之和 |
+| `cost_usd` | 输入、输出 token 分别乘显式单价后求和 |
+| `latency_p95_ms` | 每步 wall time 的 nearest-rank P95 |
+| `stuck_or_overflow_events` | 终态 `stop_reason` 为 `stuck` 或 `budget_exceeded` 的运行数 |
+
+命中必须同时满足：文件相同、类别相同、闭区间 IoU **严格大于 0.50**。不使用 LLM 或 embedding 打分。零分母返回 `0.0`。
+
+成本常量采用 `gpt-4o-mini` 的显式假设：输入 `$0.15 / 1M tokens`，输出 `$0.60 / 1M tokens`。更换模型时必须同步调整单价，不能把该成本用于其他模型的真实账单。
+
+`TraceEvent` 的既有契约不变。指标读取器从**同一个 JSONL 的最后一个 checkpoint**取得 findings、verdicts、stop_reason 和上下文峰值，并动态附加到最后一个内存事件；不会读取报告文本反推分数，也不会用看似合理的默认值伪造缺失事实。缺少事件或 checkpoint 的 trace 会报错。
+
+## 设计取舍
+
+- **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。
+- **确定性优先于语义相似度**：run_id、finding id、工具幂等键和去重都使用 SHA-256 或明确规则，保证 replay 可复现。
+- **结构化事实优先于共享历史**：多角色只通过黑板交换 Finding、Verdict 等事实；D 组 Verifier 不看其他角色 thought，Dprime 单独做消融。
+- **主动预算与硬终止分离**：A 可以关闭主动裁剪，但不能关闭硬上限；overflow 必须留下可观测事件。
+- **冲突不自动裁决**：矛盾 Verdict 保留双方证据并标记 `needs_human`；`refuted` finding 不进入最终报告。
+- **样例只验证管线**：静态回放避免无 API key 时访问网络，但其输出不是模型能力证据。真实结论必须使用使用者提供的真实标注数据集。

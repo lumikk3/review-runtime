@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import shutil
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+import review_runtime.tools  # noqa: F401
+from review_runtime.config import GROUP_CONFIGS, Config
+from review_runtime.evals.metrics import (
+    INPUT_USD_PER_MILLION,
+    METRIC_KEYS,
+    OUTPUT_USD_PER_MILLION,
+    SAMPLE_WARNING,
+    attach_run_snapshot,
+    compute_metrics,
+    load_cases,
+    resolve_diff,
+)
+from review_runtime.llm import LLMClient, LLMResponse, create_client
+from review_runtime.models import Message
+from review_runtime.runtime.loop import _run_id, run_review
+from review_runtime.runtime.trace import TraceWriter
+
+REPLAY_FIXTURE = Path(__file__).with_name("fixtures") / "sample_replays.json"
+
+
+def _cache_key(messages: list[Message], tools: list[dict]) -> str:
+    payload = json.dumps({
+        "messages": [asdict(message) for message in messages],
+        "tools": tools,
+    }, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+class DiskCachingClient:
+    def __init__(self, client: LLMClient, cache_dir: str | Path) -> None:
+        self.client = client
+        self.cache_dir = Path(cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+    def wrap(self, client: LLMClient) -> DiskCachingClient:
+        return DiskCachingClient(client, self.cache_dir)
+
+    async def generate(self, messages: list[Message],
+                       tools: list[dict]) -> LLMResponse:
+        path = self.cache_dir / f"{_cache_key(messages, tools)}.json"
+        if path.is_file():
+            return LLMResponse(**json.loads(path.read_text(encoding="utf-8")))
+        response = await self.client.generate(messages, tools)
+        path.write_text(
+            json.dumps(asdict(response), ensure_ascii=False, sort_keys=True),
+            encoding="utf-8",
+        )
+        return response
+
+
+class FixtureReplayClient:
+    def __init__(self, case: dict, group: str, diff: str, run_id: str) -> None:
+        self.case = case
+        self.group = group
+        self.diff = diff
+        self.run_id = run_id
+        self.positions: dict[str, int] = {}
+
+    @staticmethod
+    def _role(messages: list[Message], tools: list[dict]) -> str:
+        names = {item["function"]["name"] for item in tools}
+        if "verify_finding" in names:
+            return "verifier"
+        if "parse_diff" in names:
+            return "orchestrator"
+        system = messages[0].content
+        if "Security Auditor" in system:
+            return "security_auditor"
+        if "Style/Perf Auditor" in system:
+            return "style_perf_auditor"
+        return "bug_hunter"
+
+    def _render(self, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: self._render(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self._render(item) for item in value]
+        if isinstance(value, str):
+            return (
+                value.replace("${run_id}", self.run_id)
+                .replace("${group}", self.group)
+                .replace("${diff}", self.diff)
+            )
+        return value
+
+    def _sequence(self, role: str) -> list[dict]:
+        if not GROUP_CONFIGS[self.group]["multi_role"]:
+            sequence = list(self.case["single"])
+            if self.group == "C":
+                rounds = int(GROUP_CONFIGS[self.group]["self_review_rounds"])
+                sequence.extend([self.case["single"][-1]] * rounds)
+            return sequence
+        if role == "orchestrator":
+            return self.case["single"][:1]
+        return self.case["roles"].get(role, [])
+
+    async def generate(self, messages: list[Message],
+                       tools: list[dict]) -> LLMResponse:
+        role = self._role(messages, tools)
+        sequence = self._sequence(role)
+        position = self.positions.get(role, 0)
+        if position >= len(sequence):
+            raise IndexError(
+                f"样例回放耗尽：case group={self.group} role={role} call={position}"
+            )
+        payload = self._render(sequence[position])
+        response = LLMResponse(**payload)
+        self.positions[role] = position + 1
+        return response
+
+
+def _copy_run_reports(run_id: str, out: Path) -> None:
+    source = Path("reports")
+    if source.resolve() == out.resolve():
+        return
+    for suffix in ("json", "md"):
+        shutil.copyfile(source / f"{run_id}.{suffix}", out / f"{run_id}.{suffix}")
+
+
+def _group_summaries(runs: list[dict]) -> dict[str, dict[str, float]]:
+    summaries = {}
+    for group in GROUP_CONFIGS:
+        selected = [run["metrics"] for run in runs if run["group"] == group]
+        if not selected:
+            continue
+        summaries[group] = {
+            key: float(sum(metrics[key] for metrics in selected) / len(selected))
+            for key in METRIC_KEYS
+        }
+    return summaries
+
+
+def run_experiments(groups: tuple[str, ...], dataset: str | None,
+                    out: str | Path = "reports/",
+                    trace_dir: str | Path = "traces/") -> dict:
+    cases, dataset_path, is_sample = load_cases(dataset)
+    output = Path(out)
+    traces = Path(trace_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    traces.mkdir(parents=True, exist_ok=True)
+    replays = json.loads(REPLAY_FIXTURE.read_text(encoding="utf-8")) if is_sample else None
+    runs = []
+
+    for case in cases:
+        diff = resolve_diff(case["diff_path"], dataset_path).read_text(encoding="utf-8")
+        for group in groups:
+            run_id = _run_id(diff, group)
+            trace_path = traces / f"{run_id}.jsonl"
+            if is_sample:
+                trace_path.unlink(missing_ok=True)
+            data_dir = output / ".data" / run_id
+            if is_sample:
+                data_dir.mkdir(parents=True, exist_ok=True)
+                for filename in ("content.sqlite3", "trace_index.sqlite3"):
+                    (data_dir / filename).unlink(missing_ok=True)
+            trace = TraceWriter(data_dir=data_dir, trace_dir=traces)
+            if is_sample:
+                base_client: LLMClient = FixtureReplayClient(
+                    replays["cases"][case["case_id"]], group, diff, run_id
+                )
+            else:
+                base_client = create_client(
+                    run_id, data_dir=data_dir, trace_dir=traces
+                )
+            client = DiskCachingClient(base_client, data_dir / "llm_cache")
+            asyncio.run(run_review(diff, Config(group=group), client, trace))
+            events = trace.events(run_id)
+            state, board = trace.resume(run_id)
+            attach_run_snapshot(events, state, board)
+            metrics = compute_metrics(events, case["labels"])
+            _copy_run_reports(run_id, output)
+            runs.append({
+                "case_id": case["case_id"],
+                "group": group,
+                "run_id": run_id,
+                "trace": str(trace_path),
+                "metrics": metrics,
+            })
+
+    result = {
+        "warning": SAMPLE_WARNING if is_sample else "使用者提供的数据集",
+        "dataset": str(dataset_path),
+        "pricing": {
+            "model": "gpt-4o-mini",
+            "input_usd_per_million_tokens": INPUT_USD_PER_MILLION,
+            "output_usd_per_million_tokens": OUTPUT_USD_PER_MILLION,
+        },
+        "group_configs": GROUP_CONFIGS,
+        "runs": runs,
+        "group_summaries": _group_summaries(runs),
+    }
+    (output / "experiments.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="运行 A/B/C/D/Dprime 对照实验")
+    parser.add_argument("--groups", default="A,B,C,D,Dprime")
+    parser.add_argument("--dataset")
+    parser.add_argument("--out", default="reports/")
+    parser.add_argument("--trace-dir", default="traces/")
+    args = parser.parse_args()
+    groups = tuple(item.strip() for item in args.groups.split(",") if item.strip())
+    unknown = set(groups) - set(GROUP_CONFIGS)
+    if not groups or unknown or len(set(groups)) != len(groups):
+        parser.error(f"groups 必须是不重复的实验组名称，收到：{args.groups}")
+    result = run_experiments(groups, args.dataset, args.out, args.trace_dir)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

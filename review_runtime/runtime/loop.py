@@ -12,6 +12,7 @@ from review_runtime.aggregation.report import build_report
 
 from review_runtime.config import (
     BACKOFF_S,
+    GROUP_CONFIGS,
     MAX_STEPS_PER_ROLE,
     Config,
     STUCK_WINDOW,
@@ -96,7 +97,35 @@ def _set_report(board: Blackboard, report: ReviewReport) -> None:
         decision for decision in board.decisions
         if not decision.startswith(_REPORT_PREFIX)
     ]
+    known_findings = {finding.id for finding in board.findings}
+    board.findings.extend(
+        finding for finding in report.findings if finding.id not in known_findings
+    )
+    known_verdicts = {verdict.finding_id for verdict in board.verdicts}
+    board.verdicts.extend(
+        verdict for verdict in report.verdicts
+        if verdict.finding_id not in known_verdicts
+    )
+    for conflict in report.conflicts:
+        if conflict not in board.conflicts:
+            board.conflicts.append(conflict)
     board.decisions.append(_REPORT_PREFIX + report.model_dump_json())
+
+
+def _self_review_round(board: Blackboard) -> int:
+    prefix = "self_review:"
+    for decision in reversed(board.decisions):
+        if decision.startswith(prefix):
+            return int(decision[len(prefix):])
+    return 0
+
+
+def _set_self_review_round(board: Blackboard, round_number: int) -> None:
+    board.decisions[:] = [
+        decision for decision in board.decisions
+        if not decision.startswith("self_review:")
+    ]
+    board.decisions.append(f"self_review:{round_number}")
 
 
 def _has_report(board: Blackboard) -> bool:
@@ -280,6 +309,7 @@ def _emit(trace: TraceWriter, state: RunState, *, input_tokens: int,
 async def run_review(diff: str, config: Config, client: LLMClient,
                      trace: TraceWriter) -> ReviewReport:
     run_id = _run_id(diff, config.group)
+    experiment = GROUP_CONFIGS[config.group]
     resumed = True
     try:
         state, board = trace.resume(run_id)
@@ -290,14 +320,14 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             phase="PLAN",
             max_steps=(
                 min(config.max_steps, MAX_STEPS_PER_ROLE)
-                if config.group == "D" else config.max_steps
+                if experiment["multi_role"] else config.max_steps
             ),
             token_budget=config.token_budget,
         )
         board = Blackboard()
     store = ContentStore(trace.data_dir / "content.sqlite3")
     messages = _initial_messages(diff, board, resumed)
-    if config.group == "D":
+    if experiment["multi_role"]:
         from review_runtime.runtime.roles import reviewer_messages
 
         role_messages = reviewer_messages("orchestrator", diff)
@@ -361,7 +391,20 @@ async def run_review(diff: str, config: Config, client: LLMClient,
                 else:
                     parsed = _parse_report_response(response)
                     if isinstance(parsed, ReviewReport):
-                        _set_report(board, parsed)
+                        round_number = _self_review_round(board)
+                        if round_number < int(experiment["self_review_rounds"]):
+                            _set_self_review_round(board, round_number + 1)
+                            instruction = (
+                                f"自我复查第 {round_number + 1}/"
+                                f"{experiment['self_review_rounds']} 轮：核对上一份报告中的"
+                                "文件、行号、类别和证据；只输出修正后的完整 ReviewReport JSON。"
+                            )
+                            messages.append(Message(
+                                "user", instruction, count_tokens(instruction),
+                                "plan", step=state.step,
+                            ))
+                        else:
+                            _set_report(board, parsed)
                     else:
                         current_result = parsed
                         current_signature = action_signature("llm_response", {})
@@ -437,7 +480,10 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             state.context_peak, round(current_watermark * state.token_budget)
         )
         _set_budget_level(board, level)
-        messages = await apply_budget(messages, state.token_budget, store, client)
+        if experiment["context_budget"]:
+            messages = await apply_budget(
+                messages, state.token_budget, store, client
+            )
         reason = check_termination(state, board)
         if reason is not None:
             state.stop_reason = reason
@@ -462,7 +508,7 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             context_watermark=current_watermark,
         )
         trace.checkpoint(state, board)
-        if reason is None and config.group == "D" and board.hunks:
+        if reason is None and experiment["multi_role"] and board.hunks:
             from review_runtime.runtime.roles import run_multi_role
 
             return await run_multi_role(
