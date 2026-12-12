@@ -5,3 +5,4 @@ __pycache__/
 .review_data/
 traces/
 reports/
+*.local.env
