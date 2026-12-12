@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T22:21:36+08:00
+last_verified_at: 2026-12-12T22:36:06+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -25,7 +25,8 @@ last_verified_at: 2026-12-12T22:21:36+08:00
 - none
 
 ## known_issues
-- 官方 `python:*-slim` 镜像不含 pytest，沙箱使用 `docker/sandbox.Dockerfile` 构建的 `review-runtime-sandbox:py312`。CI sandbox job 在 push/PR 构建并做真实容器 smoke，master/main push 时发布 `ghcr.io/lumikk3/review-runtime-sandbox:py312` 与 SHA 标签；其他机器可拉取镜像并设置 REVIEW_DOCKER_IMAGE，不再必须本地重建。本次仅完成本地构建与 smoke，GHCR 发布需推送提交后由 CI 触发。
+- 官方 `python:*-slim` 镜像不含 pytest，沙箱使用 `docker/sandbox.Dockerfile` 构建的 `review-runtime-sandbox:py312`。CI sandbox job 在 push/PR 构建并做真实容器 smoke，master/main push 时发布 `ghcr.io/lumikk3/review-runtime-sandbox:py312` 与 SHA 标签；其他机器可拉取镜像并设置 REVIEW_DOCKER_IMAGE，不再必须本地重建。
+- GHCR 发布依赖仓库 Actions 默认工作流权限为 read-write；该仓库原为 read，导致 `GITHUB_TOKEN` 在 manifest 写入阶段返回 `denied`（镜像层可上传但包无法创建）。改为 write 后重跑 run #12 attempt 2 成功，匿名 tags/list 返回 `py312` 与 `sha-c7bab04…`，`py312` manifest 为 200。该设置是仓库级全局项，若回退为 read，发布步骤会再次失败。
 - 真实模型（mimo-v2.6-flash）共跑五轮、单一样例，不构成质量结论：注入约束前 `stuck`（0 finding，5 步）；注入 schema/流程约束后 `completed`（1 finding，5 步，12983 tokens，`fetch_original` 误传 hunk_id）；修正 ref_id 语义后 `completed`（1 finding + 1 自证 verdict，3 步，6834 tokens）；指令对齐工具集并禁止自证后 `completed`（1 finding、`verdicts` 为空，4 步，8941 tokens，提前调用 `dedupe_findings` 得到一次 `NOT_FOUND`）；补时序约束后 `completed`（1 finding、`verdicts` 为空，3 步，6647 tokens，**工具错误 0 次**）。样例五组指标仍全部来自回放，未用真实运行替换或伪造。
 - 选项 1 已按 B→C→D→Dprime 使用真实模型和独立数据目录完成：四组均 `completed`；B/C 分别用 3/5 步、6870/13486 tokens，各保留 1 条命中标签的 finding 且工具错误为 0；D/Dprime 分别用 15/11 步、21868/15258 tokens，工具错误为 4/2，审查者写入的 2/1 条 finding 均被 Verifier 判为 `refuted`，终态 finding 为 0。对比只代表单条合成样例的单次运行，产物在 reports/real_model_group_comparison.{json,md}，不计算不适用的真实美元成本。
 - CI 已在 lumikk3/review-runtime 真实触发：run #1（commit 6940c19）与 run #2（commit 82d309d）均 Success，总时长 27s / 28s，test 矩阵 3.11/3.12 两个 job 全部通过，smoke job 23s，产出 1 个 artifact。仓库已由私有改为公开，匿名访问 https://github.com/lumikk3/review-runtime 返回 200 且显示 Public；本机对 api.github.com 存在匿名 403 限流，运行状态改用页面读取。
@@ -61,6 +62,6 @@ last_verified_at: 2026-12-12T22:21:36+08:00
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
-- 用户要求的选项 1–5 已全部按顺序完成并分别独立提交；最终全量回归为 110 tests passed。
-- 五个选项提交尚未推送；GHCR 发布仍需明确的 push 指令后由 master/main CI 触发。
+- 选项 1–5 已全部完成、独立提交并推送到 origin/master；本地与远端同步于推送点，GHCR 镜像已由 CI 发布。
+- 无待办事项；后续如需变更，继续按「一个补丁一次提交」推进。
 - 真实模型运行需要本机 review_runtime.local.env 提供 LLM_API_KEY；该文件与运行产物均不入库。

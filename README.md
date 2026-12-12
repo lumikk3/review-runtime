@@ -151,6 +151,8 @@ export REVIEW_DOCKER_IMAGE=ghcr.io/lumikk3/review-runtime-sandbox:py312
 
 Windows PowerShell 用 `$env:REVIEW_DOCKER_IMAGE = "ghcr.io/lumikk3/review-runtime-sandbox:py312"` 设置同一变量。未设置该变量时仍默认使用本地 `review-runtime-sandbox:py312`，保持现有离线开发方式。
 
+发布步骤使用 `GITHUB_TOKEN` 登录 GHCR，因此仓库需要在 Settings → Actions → General → Workflow permissions 中选择 read and write；只读默认值会在 manifest 写入时返回 `denied`，即使镜像层已上传成功。
+
 沙箱固定使用以下约束：
 
 ```text
