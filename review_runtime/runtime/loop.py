@@ -210,9 +210,21 @@ def _build_report(state: RunState, board: Blackboard, group: str,
 
 
 def _initial_messages(diff: str, board: Blackboard, resumed: bool) -> list[Message]:
+    schema = json.dumps(
+        ReviewReport.model_json_schema(), ensure_ascii=False,
+        separators=(",", ":"), sort_keys=True,
+    )
     instruction = (
-        "完成代码评审。可以调用提供的工具；不再调用工具时，只输出符合 "
-        "ReviewReport schema 的 JSON，stop_reason 填 completed。"
+        "完成代码评审，按以下顺序推进：\n"
+        "1. 先调用 parse_diff 提交 unified diff，拿到 hunk 列表；\n"
+        "2. 用 list_hunks 读取 hunk 的具体行内容；\n"
+        "3. 对每个确认的问题调用 emit_finding 提交，file 与 line 必须来自真实 hunk；\n"
+        "4. 需要时可用 verify_finding、dedupe_findings；\n"
+        "5. 不再调用工具时，只输出一个符合下方 ReviewReport JSON Schema 的 JSON 对象。\n"
+        "硬性约束：finding_id 只能取自工具返回结果，禁止自行编造 id；"
+        "severity 只能是 blocker、major、minor、nit；category 只能是 bug、security、"
+        "performance、style；输出不要用 markdown 代码块，不要附加解释文字。\n"
+        f"ReviewReport JSON Schema：{schema}"
     )
     goal = f"评审以下 unified diff：\n{diff}"
     messages = [
