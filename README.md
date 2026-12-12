@@ -189,6 +189,22 @@ python -m review_runtime.a2a --request request.json --data-dir ./.review_data
 - **Artifacts**：`review-report.json`（`kind: "data"` 的完整 ReviewReport）与 `review-summary.md`（`kind: "text"` 的 Markdown 报告），与 CLI 使用同一渲染函数。
 - **失败语义**：消息结构错误抛 `A2AError(-32602)`；评审过程中的异常（缺少回放 trace、diff 无法解析等）不抛出，而是返回 `state=failed` 的 Task 并在状态消息中说明原因。
 
+## 可选补丁：GitHub Action CI（Phase 5.5）
+
+`.github/workflows/ci.yml` 两个 job，都在 `LLM_API_KEY` 为空的环境下运行，只走回放，不在 CI 调用付费模型：
+
+- `test`：Python 3.11 / 3.12 矩阵，`pip install -e .` 后跑全量 `python -m pytest -q`。
+- `smoke`：先跑一次 CLI 回放评审并断言 `reports/review.json` 的 `run_id` 与 `stop_reason`；再用 runner 跑 A/B/C/D/Dprime 五组样例，调用 metrics 并断言每个 run 的九个指标 key 都存在且为 `float`；最后上传 `reports/` 工件（`if: always()`）。
+
+本地等价命令：
+
+```bash
+python -m pytest -q
+python -m review_runtime.cli review --diff review_runtime/evals/fixtures/minimal.diff --group A --dry-run --data-dir ./.review_data
+python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset review_runtime/evals/fixtures/sample.yaml --out reports/ --trace-dir traces/
+python -m review_runtime.evals.metrics --from-trace traces/ --dataset review_runtime/evals/fixtures/sample.yaml
+```
+
 ## 设计取舍
 
 - **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。
