@@ -55,4 +55,10 @@ last_verified_at: 2026-12-12T21:34:00+08:00
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
-- Phase 5 五个可选补丁已全部完成；等待用户下达新指令，默认不做额外改动。
+- Phase 0–5.5 主线已全部完成，默认不做额外改动。以下为可选新需求，需用户明确指定编号后再执行，仍按「一个补丁一次提交」推进：
+  1. 用真实模型跑 B/C/D/Dprime 四组，产出组间对比（当前五组指标仍全部来自回放）。
+  2. 填充 dataset.yaml 的 cases 与 labels，扩充评测样本，使七项指标具备统计意义。
+  3. 把 docker/sandbox.Dockerfile 的镜像构建接入 CI，去掉「换机器需本地重建镜像」的限制。
+  4. 改用官方 mcp SDK，或为 MCP 增加 HTTP/SSE 传输。
+  5. 为 A2A 增加 tasks/get 与流式状态，补齐当前只做一次 message/send 的缺口。
+- 任何选项都需你确认后再动手；真实模型运行需要本机 review_runtime.local.env 提供 LLM_API_KEY。
