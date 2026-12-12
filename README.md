@@ -142,6 +142,15 @@ cases:
 docker build -t review-runtime-sandbox:py312 -f docker/sandbox.Dockerfile docker
 ```
 
+CI 会在每次 push / PR 构建同一镜像并运行真实容器 smoke；master/main 的 push 在 smoke 通过后将 `py312` 与 commit SHA 两个标签发布到 GHCR。新机器可直接拉取已发布镜像，无需本地重建：
+
+```bash
+docker pull ghcr.io/lumikk3/review-runtime-sandbox:py312
+export REVIEW_DOCKER_IMAGE=ghcr.io/lumikk3/review-runtime-sandbox:py312
+```
+
+Windows PowerShell 用 `$env:REVIEW_DOCKER_IMAGE = "ghcr.io/lumikk3/review-runtime-sandbox:py312"` 设置同一变量。未设置该变量时仍默认使用本地 `review-runtime-sandbox:py312`，保持现有离线开发方式。
+
 沙箱固定使用以下约束：
 
 ```text
@@ -216,9 +225,10 @@ python -m review_runtime.a2a --request request.json --data-dir ./.review_data
 
 ## 可选补丁：GitHub Action CI（Phase 5.5）
 
-`.github/workflows/ci.yml` 两个 job，都在 `LLM_API_KEY` 为空的环境下运行，只走回放，不在 CI 调用付费模型：
+`.github/workflows/ci.yml` 三个 job，都在 `LLM_API_KEY` 为空的环境下运行，只走回放，不在 CI 调用付费模型：
 
 - `test`：Python 3.11 / 3.12 矩阵，`pip install -e .` 后跑全量 `python -m pytest -q`。
+- `sandbox`：构建 `docker/sandbox.Dockerfile`，通过运行时真实执行一个容器内 pytest smoke；仅在 master/main push 时登录 GHCR 并发布已通过 smoke 的 `py312` 与 `sha-<commit>` 标签，PR 不发布。
 - `smoke`：先跑一次 CLI 回放评审并断言 `reports/review.json` 的 `run_id` 与 `stop_reason`；再用 runner 跑 A/B/C/D/Dprime 五组样例，调用 metrics 并断言每个 run 的九个指标 key 都存在且为 `float`；最后上传 `reports/` 工件（`if: always()`）。
 
 本地等价命令：

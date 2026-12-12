@@ -36,6 +36,62 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+  sandbox:
+    name: sandbox image (build + container smoke)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      LLM_API_KEY: ""
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+      - name: Build sandbox image
+        run: docker build -t review-runtime-sandbox:py312 -f docker/sandbox.Dockerfile docker
+      - name: Run real container smoke
+        run: |
+          printf 'def test_sandbox():\n    assert True\n' > "$RUNNER_TEMP/test_ci_sandbox.py"
+          python - <<'PY'
+          import asyncio
+          import os
+          from pathlib import Path
+
+          from review_runtime.tools.publish import _run_sandbox
+
+          result = asyncio.run(_run_sandbox(
+              Path(os.environ["RUNNER_TEMP"]), "test_ci_sandbox.py"
+          ))
+          assert result["passed"] is True, result
+          assert result["sandbox"]["network"] == "none", result
+          assert result["sandbox"]["read_only"] is True, result
+          print("sandbox smoke ok:", result["stdout"].strip())
+          PY
+      - name: Login to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested sandbox image
+        if: github.event_name == 'push'
+        env:
+          IMAGE: ghcr.io/lumikk3/review-runtime-sandbox
+        run: |
+          docker tag review-runtime-sandbox:py312 "$IMAGE:py312"
+          docker tag review-runtime-sandbox:py312 "$IMAGE:sha-${{ github.sha }}"
+          docker push "$IMAGE:py312"
+          docker push "$IMAGE:sha-${{ github.sha }}"
+
   smoke:
     name: replay smoke (cli + five groups)
     runs-on: ubuntu-latest
