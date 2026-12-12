@@ -1,7 +1,7 @@
 # STATUS
-current_phase: 5.1
+current_phase: 5.2
 phase_status: passed
-last_verified_at: 2026-12-12T16:57:11+08:00
+last_verified_at: 2026-12-12T17:33:35+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -9,7 +9,8 @@ last_verified_at: 2026-12-12T16:57:11+08:00
 - phase2: loop control + error recovery + fault matrix (commit 77e3047)
 - phase3: M5 roles + shared blackboard + aggregation + CLI (commit 619e300)
 - phase4: dataset template + sample fixtures + five-group runner + metrics + README
-- phase5.1: 测试生成 + Docker 沙箱（generate_test / run_tests）
+- phase5.1: 测试生成 + Docker 沙箱（generate_test / run_tests，commit db23fdb）
+- phase5.2: MCP 化（review_runtime/mcp_server.py，零新增依赖）
 
 ## in_progress
 - none
@@ -38,6 +39,8 @@ last_verified_at: 2026-12-12T16:57:11+08:00
 - runner 为每个 case/group 使用独立 trace 与 ContentStore；样例重跑会重置工具幂等 SQLite，但保留 sha256(messages+tools) LLM JSON 磁盘缓存。
 - 七类指标展开为九个 float key；命中要求 file+category+闭区间 IoU>0.50，P95 使用 nearest-rank，零分母为 0.0。成本按 gpt-4o-mini 输入 $0.15/M、输出 $0.60/M 的显式假设计算。
 - compute_metrics 只读 TraceEvent 与 labels；CLI 从同一 JSONL 最后 checkpoint 动态附加 findings、verdicts、stop_reason 和上下文峰值，不修改 TraceEvent/Config 契约，也不从报告文本算指标。
+- MCP 服务是工具层适配器：一个进程固定一个 --role（默认 orchestrator），tools/list 只返回该角色可见工具，tools/call 复用 dispatch 的权限/校验/幂等/超时；run_tests 与 post_review_comment 仅在 --allow-write 下暴露，等价于循环中的 NEEDS_HUMAN 确认。
+- MCP 只实现 initialize、notifications/initialized、ping、tools/list、tools/call 与 JSON-RPC 标准错误码；不实现 resources、prompts、sampling、logging 和 HTTP/SSE 传输。会话状态（RunState/Blackboard/ContentStore）随进程存活，幂等键写入 data_dir/mcp-content.sqlite3。
 
 ## next_step
-- 等待用户明确选择下一个 Phase 5.x 可选补丁（MCP 化 / SKILLS 化 / A2A / GitHub Action CI）；默认不执行。
+- 等待用户明确选择下一个 Phase 5.x 可选补丁（SKILLS 化 / A2A / GitHub Action CI）；默认不执行。

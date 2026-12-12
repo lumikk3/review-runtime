@@ -131,6 +131,34 @@ python:3.11-slim python -m pytest -q -p no:cacheprovider <file>
 
 本机未启动 Docker daemon 时只能验证错误分支，真实容器内执行需在本机具备可用 daemon 后自行确认，详见 `STATUS.md` 的 known_issues。
 
+## 可选补丁：MCP 化（Phase 5.2）
+
+`review_runtime/mcp_server.py` 把同一份工具注册表以 MCP stdio 服务暴露，供外部 Agent 直接调用评审工具。实现只用标准库（JSON-RPC 2.0 + 换行分帧），未新增依赖，也不需要 `mcp` / `fastapi` 包。
+
+```bash
+python -m review_runtime.mcp_server --role orchestrator --data-dir ./.review_data
+```
+
+客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "review-runtime": {
+      "command": "python",
+      "args": ["-m", "review_runtime.mcp_server", "--role", "orchestrator"],
+      "env": { "REVIEW_DATA_DIR": "./.review_data" }
+    }
+  }
+}
+```
+
+- **角色映射**：服务进程固定一个角色（`--role`，默认 `orchestrator`）。`tools/list` 只返回该角色在 `ToolSpec.allowed_roles` 中可见的工具；`tools/call` 仍走 `dispatch`，权限、参数校验、幂等键、10s 工具超时与结构化错误码完全复用，不在 MCP 层重复实现。
+- **写操作门禁**：`run_tests` 与 `post_review_comment` 默认不出现在 `tools/list`，也不可调用；只有显式加 `--allow-write` 才开放，对应循环里 `NEEDS_HUMAN` 的人工确认。
+- **会话状态**：一个进程持有一个 `RunState` + `Blackboard` + `ContentStore`，因此 `parse_diff` 写入的 hunk 与 finding 能被后续 `list_hunks`、`verify_finding` 看到；幂等键落在 `mcp-content.sqlite3`。
+- **协议子集**：已实现 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`；返回 JSON-RPC 标准错误码 `-32700` / `-32600` / `-32601` / `-32602` / `-32603`。未实现 resources、prompts、sampling、logging 与 HTTP/SSE 传输。
+- 它只暴露工具层，不包含 PLAN→ACT→OBSERVE 循环与报告聚合；完整评审仍用 CLI 或 runner。
+
 ## 设计取舍
 
 - **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。
