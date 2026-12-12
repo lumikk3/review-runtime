@@ -193,6 +193,26 @@ async def test_run_tests_daemon_error_and_timeout_are_structured(tmp_path, monke
     assert timeout.error["code"] == "TIMEOUT"
 
 
+async def test_run_tests_requires_pytest_in_image(tmp_path, monkeypatch) -> None:
+    state, board, store, _ = await prepare(tmp_path)
+    test_file = tmp_path / "test_demo.py"
+    test_file.write_text("def test_demo():\n    assert True\n", encoding="utf-8")
+    monkeypatch.setattr(publish, "_docker_executable", lambda: "docker")
+
+    async def missing_pytest(command, timeout_s):
+        return 1, "", "/usr/local/bin/python: No module named pytest", False
+
+    monkeypatch.setattr(publish, "_execute", missing_pytest)
+    result = await dispatch(
+        "orchestrator", "run_tests", {"test_path": str(test_file)},
+        state, board, store,
+    )
+    assert result.ok is False
+    assert result.error["code"] == "NOT_FOUND"
+    assert "pytest" in result.error["message"]
+    assert "sandbox.Dockerfile" in result.error["hint"]
+
+
 async def test_run_tests_missing_path_is_not_found(tmp_path, monkeypatch) -> None:
     state, board, store, _ = await prepare(tmp_path)
     monkeypatch.setattr(publish, "_docker_executable", lambda: "docker")

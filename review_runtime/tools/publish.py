@@ -190,6 +190,12 @@ async def _run_sandbox(directory: Path, filename: str):
             (stderr.strip() or stdout.strip() or f"docker 退出码 {code}"),
             "确认 Docker daemon 可用且镜像可拉取，再重试",
         )
+    if "No module named pytest" in stderr:
+        return error_result(
+            "NOT_FOUND",
+            "沙箱镜像中没有 pytest，无法执行测试",
+            "用 docker/sandbox.Dockerfile 构建镜像，或把 REVIEW_DOCKER_IMAGE 指向含 pytest 的镜像",
+        )
     return {
         "passed": code == 0,
         "exit_code": code,

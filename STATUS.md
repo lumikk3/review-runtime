@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T18:18:58+08:00
+last_verified_at: 2026-12-12T18:37:10+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -14,12 +14,13 @@ last_verified_at: 2026-12-12T18:18:58+08:00
 - phase5.3: SKILLS 化（skills/code-review-runtime，SKILL.md + 转交脚本，commit 578eee3）
 - phase5.4: A2A 消息格式（review_runtime/a2a.py，AgentCard + message/send，commit 6956de1）
 - phase5.5: GitHub Action CI（.github/workflows/ci.yml，pytest 矩阵 + 回放 smoke）
+- phase5.1-fix: 沙箱镜像自带 pytest（docker/sandbox.Dockerfile），真实容器验证通过
 
 ## in_progress
 - none
 
 ## known_issues
-- 本机安装了 docker CLI，但 Docker Desktop daemon 未启动（`error during connect ... dockerDesktopLinuxEngine`）。因此 run_tests 的真实容器内执行路径未在本机验证；已验证的是：命令构造（只读挂载、--network=none、cap-drop、超时）、Docker 缺失/daemon 不可用/超时/测试失败的返回分支。需要可用 daemon 后才能确认容器内 pytest 结果。
+- 本机 docker.io 不可达（`registry-1.docker.io` 连接超时），官方镜像无法拉取；沙箱镜像 `review-runtime-sandbox:py312` 由本地已有的 `python:3.12-slim` 加 pytest 构建，换机器时需按 `docker/sandbox.Dockerfile` 重新构建。官方 `python:*-slim` 镜像不含 pytest，直接使用会返回 `NOT_FOUND` 并提示。
 - 仓库没有配置 git remote，`.github/workflows/ci.yml` 未在 GitHub 上真实触发；已验证 YAML 结构、本地等价命令，以及 workflow 内嵌断言脚本在五个样例 trace 上的执行结果（15 个 run、九个 float 指标）。
 
 
@@ -48,6 +49,7 @@ last_verified_at: 2026-12-12T18:18:58+08:00
 - SKILLS 化只提供技能清单与参数转交脚本，SKILL.md 的 frontmatter name 固定为 code-review-runtime；脚本通过 parents[3] 定位仓库根目录，因此技能目录必须与仓库保持 `skills/<name>/scripts/` 的相对结构，复制到外部技能目录时需保留该结构或已安装 review_runtime 包。
 - A2A 只做消息格式与一次 message/send：Task id 为 sha256(messageId:group:diff)[:16]，status.state 由 stop_reason 映射（completed / needs_human→input-required / 其余→failed），评审异常收敛为 failed Task；不含 HTTP 传输、流式、tasks/get，参数错误用 JSON-RPC -32602。为复用报告渲染，report 模块的 `_markdown` 改名为公开的 `render_markdown`，行为不变。
 - CI 工作流在 LLM_API_KEY 为空下只跑回放，不产生真实模型调用与指标；smoke job 的断言逻辑（九个 float 指标）已在本地用同一脚本对五组样例 trace 验证通过，tests/test_ci_workflow.py 守护工作流结构与 fixture 路径。
+- 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
 - Phase 5 五个可选补丁已全部完成；等待用户下达新指令，默认不做额外改动。

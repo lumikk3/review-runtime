@@ -117,19 +117,25 @@ cases:
 
 `generate_test` 读取黑板上已提交的 `Finding`，用确定性模板生成 pytest 草稿：文件、行号、类别、严重度、证据、触发条件与建议修复都以注释形式写入，测试体是显式的 `pytest.fail(...)`，提醒补全复现与断言。草稿写入 `ContentStore`，返回 `ref_id`；同一个 finding 反复调用返回同一份内容。
 
-`run_tests` 在 Docker 沙箱内执行单个测试文件，`test_path` 可以是真实文件路径，也可以是 `generate_test` 返回的 `ref_id`（会先物化到临时目录）。沙箱固定使用以下约束：
+`run_tests` 在 Docker 沙箱内执行单个测试文件，`test_path` 可以是真实文件路径，也可以是 `generate_test` 返回的 `ref_id`（会先物化到临时目录）。沙箱镜像需要自带 pytest，仓库提供 `docker/sandbox.Dockerfile`：
+
+```bash
+docker build -t review-runtime-sandbox:py312 -f docker/sandbox.Dockerfile docker
+```
+
+沙箱固定使用以下约束：
 
 ```text
 --rm --network=none --read-only
 --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges
 --memory 256m --cpus 1 --pids-limit 128
 -v <测试目录>:/sandbox:ro -w /sandbox
-python:3.11-slim python -m pytest -q -p no:cacheprovider <file>
+review-runtime-sandbox:py312 python -m pytest -q -p no:cacheprovider <file>
 ```
 
-超时为 60 秒（`SANDBOX_TIMEOUT_S`），可通过 `REVIEW_DOCKER_IMAGE` 覆盖镜像。Docker 不可用、daemon 未启动、镜像拉取失败或沙箱超时都返回既有错误码的结构化 `ToolResult`（`NOT_FOUND` / `TIMEOUT`），不会抛出异常；测试自身失败（退出码 1）属于正常结果，返回 `passed=false` 与输出。`run_tests` 是 `write` 工具，运行时仍会在执行前把调用挂起为 `NEEDS_HUMAN` 等待确认。
+超时为 60 秒（`SANDBOX_TIMEOUT_S`），镜像可通过 `REVIEW_DOCKER_IMAGE` 覆盖。官方 `python:*-slim` 镜像不含 pytest，直接使用会返回 `NOT_FOUND` 并提示改用自带 pytest 的镜像。Docker 不可用、daemon 未启动、镜像拉取失败或沙箱超时都返回既有错误码的结构化 `ToolResult`（`NOT_FOUND` / `TIMEOUT`），不会抛出异常；测试自身失败（退出码 1）属于正常结果，返回 `passed=false` 与输出。`run_tests` 是 `write` 工具，运行时仍会在执行前把调用挂起为 `NEEDS_HUMAN` 等待确认。
 
-本机未启动 Docker daemon 时只能验证错误分支，真实容器内执行需在本机具备可用 daemon 后自行确认，详见 `STATUS.md` 的 known_issues。
+已在 Docker 28.4.0（linux 容器）下真实验证：通过用例 `passed=true`、失败用例 `passed=false`、容器内访问外网失败（`--network=none` 生效）、向 `/sandbox` 写入失败（只读挂载生效）、`generate_test` 草稿经 `ref_id` 进入容器后按预期失败。
 
 ## 可选补丁：MCP 化（Phase 5.2）
 
