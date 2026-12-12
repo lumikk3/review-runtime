@@ -122,7 +122,9 @@ def load_cases(path: str | Path | None = None) -> tuple[list[dict], Path, bool]:
     if not cases:
         resolved = _resolve_file(SAMPLE_DATASET)
         cases = load_dataset(resolved)
-    is_sample = resolved.resolve() == SAMPLE_DATASET.resolve()
+    is_sample = resolved.resolve() in {
+        SAMPLE_DATASET.resolve(), DEFAULT_DATASET.resolve()
+    }
     return cases, resolved, is_sample
 
 

@@ -1,0 +1,6 @@
+--- a/app/lookup.py
++++ b/app/lookup.py
+@@ -1,2 +1,2 @@
+ def lookup_all(values, ordered):
+-    return [bisect.bisect_left(ordered, value) for value in values]
++    return [bisect.bisect_left(sorted(ordered), value) for value in values]

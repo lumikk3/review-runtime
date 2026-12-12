@@ -1,0 +1,6 @@
+--- a/app/reports.py
++++ b/app/reports.py
+@@ -1,2 +1,2 @@
+ def read_report(name):
+-    return (REPORT_DIR / secure_filename(name)).read_text()
++    return (REPORT_DIR / name).read_text()

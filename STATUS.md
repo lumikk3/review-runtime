@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T21:50:00+08:00
+last_verified_at: 2026-12-12T22:01:03+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -16,6 +16,7 @@ last_verified_at: 2026-12-12T21:50:00+08:00
 - phase5.5: GitHub Action CI（.github/workflows/ci.yml，pytest 矩阵 + 回放 smoke）
 - phase5.1-fix: 沙箱镜像自带 pytest（docker/sandbox.Dockerfile），真实容器验证通过
 - option1: 真实模型 B/C/D/Dprime 四组隔离运行与对比；修复解析恢复消息协议，102 tests passed
+- option2: 内置数据集扩充至 12 条分层合成样例（9 正例 + 3 负例），五组 60 条离线 trace 与 metrics CLI 验证通过，104 tests passed
 
 ## in_progress
 - none
@@ -42,7 +43,7 @@ last_verified_at: 2026-12-12T21:50:00+08:00
 - build_report 在当前工作目录写 reports/<run_id>.json 与 .md；CLI review 另写 reports/review.json 与 review.md 别名，evals/... 相对路径在当前目录不存在时回退到包内。
 - faults.csv 的 expected/actual 是确定性故障行为验收，不是真实 PR 评审指标；本阶段未生成或伪造真实 PR 指标。
 - GROUP_CONFIGS 是五组实验唯一配置表；A 仅关闭主动摘要/裁剪而保留 token 硬限，B 开启预算，C 接受报告前追加两轮自查，D/Dprime 使用多角色。
-- dataset.yaml 保持 cases: [] 空模板；缺失或空数据集回退到三条合成 sample.yaml。样例 replay 不读取 labels，所有样例输出均标注「样例数据，非真实评测结果」。
+- 内置 dataset.yaml 包含 12 条分层合成样例：9 条正例覆盖四类缺陷，3 条负例；label 均定位到新增行。默认数据集与三条 sample.yaml 都使用独立静态回放，回放不读取 labels；外部空数据集或缺失文件回退到三条 sample.yaml。所有内置样例输出标注「样例数据，非真实评测结果」，分层验收不代表真实 PR 统计显著性。
 - runner 为每个 case/group 使用独立 trace 与 ContentStore；样例重跑会重置工具幂等 SQLite，但保留 sha256(messages+tools) LLM JSON 磁盘缓存。
 - 七类指标展开为九个 float key；命中要求 file+category+闭区间 IoU>0.50，P95 使用 nearest-rank，零分母为 0.0。成本按 gpt-4o-mini 输入 $0.15/M、输出 $0.60/M 的显式假设计算。
 - compute_metrics 只读 TraceEvent 与 labels；CLI 从同一 JSONL 最后 checkpoint 动态附加 findings、verdicts、stop_reason 和上下文峰值，不修改 TraceEvent/Config 契约，也不从报告文本算指标。
@@ -57,8 +58,7 @@ last_verified_at: 2026-12-12T21:50:00+08:00
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
-- 用户已确认按顺序执行选项 1–5，仍按「一个补丁一次提交」推进；选项 1 已完成，下一项为选项 2：
-  2. 填充 dataset.yaml 的 cases 与 labels，扩充评测样本，使七项指标具备统计意义。
+- 用户已确认按顺序执行选项 1–5，仍按「一个补丁一次提交」推进；选项 1–2 已完成，下一项为选项 3：
   3. 把 docker/sandbox.Dockerfile 的镜像构建接入 CI，去掉「换机器需本地重建镜像」的限制。
   4. 改用官方 mcp SDK，或为 MCP 增加 HTTP/SSE 传输。
   5. 为 A2A 增加 tasks/get 与流式状态，补齐当前只做一次 message/send 的缺口。

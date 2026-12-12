@@ -1,0 +1,6 @@
+--- a/app/predicates.py
++++ b/app/predicates.py
+@@ -1,2 +1,2 @@
+ def has_items(items):
+-    return bool(items)
++    return len(items) > 0

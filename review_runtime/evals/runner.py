@@ -22,9 +22,10 @@ from review_runtime.evals.metrics import (
     resolve_diff,
 )
 from review_runtime.llm import LLMClient, LLMResponse, create_client
-from review_runtime.models import Message
+from review_runtime.models import Finding, Message, ReviewReport
 from review_runtime.runtime.loop import _run_id, run_review
 from review_runtime.runtime.trace import TraceWriter
+from review_runtime.tools.findings import _finding_id
 
 REPLAY_FIXTURE = Path(__file__).with_name("fixtures") / "sample_replays.json"
 
@@ -94,6 +95,53 @@ class FixtureReplayClient:
             )
         return value
 
+    def _compact_response(self, role: str,
+                          messages: list[Message]) -> LLMResponse:
+        if role == "verifier":
+            finding = json.loads(messages[1].content)["finding"]
+            return LLMResponse(
+                None,
+                [{"name": "verify_finding", "args": {"finding_id": finding["id"]}}],
+                10, 4,
+            )
+        if role == "orchestrator":
+            position = self.positions.get(role, 0)
+            self.positions[role] = position + 1
+            if position == 0:
+                return LLMResponse(
+                    None,
+                    [{"name": "parse_diff", "args": {"diff": self.diff}}],
+                    20, 5,
+                )
+            if GROUP_CONFIGS[self.group]["multi_role"]:
+                raise IndexError(f"样例回放耗尽：case group={self.group} role={role}")
+            findings = []
+            for item in self.case["findings"]:
+                values = dict(item)
+                values.update({
+                    "id": _finding_id(
+                        "orchestrator", item["file"], item["line_start"],
+                        item["line_end"], item["category"],
+                    ),
+                    "author_role": "orchestrator",
+                    "step": 2,
+                })
+                findings.append(Finding(**values))
+            report = ReviewReport(
+                run_id=self.run_id, group=self.group, findings=findings,
+                verdicts=[], conflicts=[], stop_reason="completed", metrics={},
+            )
+            return LLMResponse(report.model_dump_json(), [], 30, 40)
+        calls = []
+        for item in self.case["findings"]:
+            if item["author_role"] != role:
+                continue
+            args = dict(item)
+            args["step"] = 1
+            calls.append({"name": "emit_finding", "args": args})
+        content = None if calls else "未发现具备代码证据的问题。"
+        return LLMResponse(content, calls, 14, 8)
+
     def _sequence(self, role: str) -> list[dict]:
         if not GROUP_CONFIGS[self.group]["multi_role"]:
             sequence = list(self.case["single"])
@@ -108,6 +156,8 @@ class FixtureReplayClient:
     async def generate(self, messages: list[Message],
                        tools: list[dict]) -> LLMResponse:
         role = self._role(messages, tools)
+        if "findings" in self.case:
+            return self._compact_response(role, messages)
         sequence = self._sequence(role)
         position = self.positions.get(role, 0)
         if position >= len(sequence):

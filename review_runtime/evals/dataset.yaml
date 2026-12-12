@@ -1,8 +1,61 @@
-# 真实评测数据集空模板。真实 PR 与标注由使用者提供，请勿用样例代替。
-# cases 中每项字段：
-#   case_id: 全局唯一的样例标识。
-#   diff_path: unified diff 文件路径。
-#   labels: 人工确认的真实缺陷列表；每个标签包含 file、line_start、line_end、
-#           category（bug/security/performance/style）和 severity。
-#   is_negative: 是否为本不应产生 finding 的负例。
-cases: []
+# 内置分层合成评测集：9 条正例 + 3 条负例，不是真实 PR 数据集。
+# 标签按 unified diff 的新增行核对；静态回放定义独立存放且不读取 labels。
+# 真实 PR 与人工标注应由使用者通过外部 dataset 提供，不得把本集分数作为真实质量结论。
+cases:
+  - case_id: minimal-security
+    diff_path: evals/fixtures/minimal.diff
+    labels:
+      - {file: app/db.py, line_start: 4, line_end: 4, category: security, severity: blocker}
+    is_negative: false
+  - case_id: items-empty
+    diff_path: evals/fixtures/items_empty.diff
+    labels:
+      - {file: app/items.py, line_start: 3, line_end: 3, category: bug, severity: major}
+    is_negative: false
+  - case_id: safe-parameterized
+    diff_path: evals/fixtures/safe_parameterized.diff
+    labels: []
+    is_negative: true
+  - case_id: bug-zero-division
+    diff_path: evals/fixtures/bug_zero_division.diff
+    labels:
+      - {file: app/stats.py, line_start: 2, line_end: 2, category: bug, severity: major}
+    is_negative: false
+  - case_id: bug-mutable-default
+    diff_path: evals/fixtures/bug_mutable_default.diff
+    labels:
+      - {file: app/collections.py, line_start: 1, line_end: 1, category: bug, severity: major}
+    is_negative: false
+  - case_id: security-command-injection
+    diff_path: evals/fixtures/security_command_injection.diff
+    labels:
+      - {file: app/network.py, line_start: 2, line_end: 2, category: security, severity: blocker}
+    is_negative: false
+  - case_id: security-path-traversal
+    diff_path: evals/fixtures/security_path_traversal.diff
+    labels:
+      - {file: app/reports.py, line_start: 2, line_end: 2, category: security, severity: major}
+    is_negative: false
+  - case_id: performance-repeated-sort
+    diff_path: evals/fixtures/performance_repeated_sort.diff
+    labels:
+      - {file: app/lookup.py, line_start: 2, line_end: 2, category: performance, severity: major}
+    is_negative: false
+  - case_id: performance-n-plus-one
+    diff_path: evals/fixtures/performance_n_plus_one.diff
+    labels:
+      - {file: app/users.py, line_start: 4, line_end: 4, category: performance, severity: major}
+    is_negative: false
+  - case_id: style-truthiness
+    diff_path: evals/fixtures/style_truthiness.diff
+    labels:
+      - {file: app/predicates.py, line_start: 2, line_end: 2, category: style, severity: nit}
+    is_negative: false
+  - case_id: safe-empty-access
+    diff_path: evals/fixtures/safe_empty_access.diff
+    labels: []
+    is_negative: true
+  - case_id: safe-path-join
+    diff_path: evals/fixtures/safe_path_join.diff
+    labels: []
+    is_negative: true

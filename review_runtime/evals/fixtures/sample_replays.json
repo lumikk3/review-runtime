@@ -1,5 +1,5 @@
 {
-  "description": "三条合成样例的静态 LLM 回放响应；不读取或推导 labels。",
+  "description": "内置合成样例的静态 LLM 回放响应；不读取或推导 labels。compact findings 格式用于扩展分层样例。",
   "cases": {
     "minimal-security": {
       "single": [
@@ -98,6 +98,131 @@
         ],
         "verifier": []
       }
+    },
+    "bug-zero-division": {
+      "findings": [
+        {
+          "file": "app/stats.py",
+          "line_start": 2,
+          "line_end": 2,
+          "category": "bug",
+          "rule_id": "zero-division",
+          "severity": "major",
+          "evidence": "return total / count",
+          "trigger": "count 为 0 时执行除法会抛出 ZeroDivisionError",
+          "suggestion": "保留 count 为 0 的保护分支并返回约定值",
+          "confidence": 0.99,
+          "author_role": "bug_hunter"
+        }
+      ]
+    },
+    "bug-mutable-default": {
+      "findings": [
+        {
+          "file": "app/collections.py",
+          "line_start": 1,
+          "line_end": 1,
+          "category": "bug",
+          "rule_id": "mutable-default-argument",
+          "severity": "major",
+          "evidence": "def append_item(item, bucket=[]):",
+          "trigger": "多次调用且未传 bucket 时会共享同一个默认列表",
+          "suggestion": "默认使用 None，并在函数体内创建新列表",
+          "confidence": 0.99,
+          "author_role": "bug_hunter"
+        }
+      ]
+    },
+    "security-command-injection": {
+      "findings": [
+        {
+          "file": "app/network.py",
+          "line_start": 2,
+          "line_end": 2,
+          "category": "security",
+          "rule_id": "os-command-injection",
+          "severity": "blocker",
+          "evidence": "return os.system(f\"ping -c 1 {host}\")",
+          "trigger": "不可信 host 被插入 shell 命令，可追加 shell 元字符执行其他命令",
+          "suggestion": "恢复 subprocess.run 参数数组形式并避免 shell 拼接",
+          "confidence": 0.99,
+          "author_role": "security_auditor"
+        }
+      ]
+    },
+    "security-path-traversal": {
+      "findings": [
+        {
+          "file": "app/reports.py",
+          "line_start": 2,
+          "line_end": 2,
+          "category": "security",
+          "rule_id": "path-traversal",
+          "severity": "major",
+          "evidence": "return (REPORT_DIR / name).read_text()",
+          "trigger": "name 包含 ../ 或绝对路径时可逃出 REPORT_DIR 读取文件",
+          "suggestion": "保留文件名净化并校验解析后的路径仍位于 REPORT_DIR",
+          "confidence": 0.98,
+          "author_role": "security_auditor"
+        }
+      ]
+    },
+    "performance-repeated-sort": {
+      "findings": [
+        {
+          "file": "app/lookup.py",
+          "line_start": 2,
+          "line_end": 2,
+          "category": "performance",
+          "rule_id": "repeated-sort-in-loop",
+          "severity": "major",
+          "evidence": "return [bisect.bisect_left(sorted(ordered), value) for value in values]",
+          "trigger": "values 有多个元素时会对同一个 ordered 重复排序",
+          "suggestion": "在列表推导外只排序一次，再复用排序结果",
+          "confidence": 0.98,
+          "author_role": "style_perf_auditor"
+        }
+      ]
+    },
+    "performance-n-plus-one": {
+      "findings": [
+        {
+          "file": "app/users.py",
+          "line_start": 4,
+          "line_end": 4,
+          "category": "performance",
+          "rule_id": "n-plus-one-query",
+          "severity": "major",
+          "evidence": "users.append(db.users.get(id=user_id))",
+          "trigger": "ids 中每个元素都触发一次单独数据库查询",
+          "suggestion": "恢复 in_bulk 批量查询，避免 N+1 查询",
+          "confidence": 0.98,
+          "author_role": "style_perf_auditor"
+        }
+      ]
+    },
+    "style-truthiness": {
+      "findings": [
+        {
+          "file": "app/predicates.py",
+          "line_start": 2,
+          "line_end": 2,
+          "category": "style",
+          "rule_id": "prefer-truthiness",
+          "severity": "nit",
+          "evidence": "return len(items) > 0",
+          "trigger": "非空判断使用显式长度比较，表达冗余",
+          "suggestion": "使用 bool(items) 或在条件中直接使用 items",
+          "confidence": 0.95,
+          "author_role": "style_perf_auditor"
+        }
+      ]
+    },
+    "safe-empty-access": {
+      "findings": []
+    },
+    "safe-path-join": {
+      "findings": []
     }
   }
 }

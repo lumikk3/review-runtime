@@ -3,7 +3,9 @@ import sys
 from pathlib import Path
 
 from review_runtime.config import GROUP_CONFIGS
-from review_runtime.evals.metrics import METRIC_KEYS, SAMPLE_WARNING, SAMPLE_DATASET
+from review_runtime.evals.metrics import (
+    DEFAULT_DATASET, METRIC_KEYS, SAMPLE_WARNING, SAMPLE_DATASET,
+)
 from review_runtime.evals.metrics import main as metrics_main
 from review_runtime.evals.runner import DiskCachingClient, run_experiments
 from review_runtime.llm import LLMResponse
@@ -109,3 +111,32 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
     assert all(
         tuple(run["metrics"]) == METRIC_KEYS for run in cli_result["runs"]
     )
+
+
+def test_builtin_twelve_case_dataset_replays_all_groups_offline(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    out = tmp_path / "reports"
+    traces = tmp_path / "traces"
+
+    result = run_experiments(
+        tuple(GROUP_CONFIGS), str(DEFAULT_DATASET), out, traces
+    )
+
+    assert result["warning"] == SAMPLE_WARNING
+    assert len(result["runs"]) == 60
+    assert len(list(traces.glob("*.jsonl"))) == 60
+    assert set(result["group_summaries"]) == set(GROUP_CONFIGS)
+    for summary in result["group_summaries"].values():
+        assert summary["recall"] == 0.75
+        assert summary["false_positive_rate"] == 0.0
+        assert summary["stuck_or_overflow_events"] == 0.0
+    for run in result["runs"]:
+        records = [
+            json.loads(line)
+            for line in Path(run["trace"]).read_text(encoding="utf-8").splitlines()
+        ]
+        checkpoints = [item for item in records if item.get("type") == "checkpoint"]
+        assert checkpoints[-1]["state"]["stop_reason"] == "completed"

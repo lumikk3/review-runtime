@@ -9,6 +9,7 @@ from review_runtime.evals.metrics import (
     compute_metrics,
     load_cases,
     load_dataset,
+    resolve_diff,
 )
 from review_runtime.models import (
     Blackboard,
@@ -138,16 +139,44 @@ def test_negative_case_and_zero_denominators_are_deterministic() -> None:
     assert all(type(value) is float for value in empty.values())
 
 
-def test_empty_template_falls_back_to_exactly_three_sample_cases() -> None:
-    assert load_dataset(DEFAULT_DATASET) == []
+def test_builtin_dataset_has_twelve_stratified_cases_with_added_line_labels() -> None:
     cases, dataset_path, is_sample = load_cases(DEFAULT_DATASET)
+
+    assert len(cases) == 12
+    assert dataset_path == DEFAULT_DATASET
+    assert is_sample is True
+    assert sum(len(case["labels"]) for case in cases) == 9
+    assert sum(case["is_negative"] for case in cases) == 3
+    assert {
+        label["category"] for case in cases for label in case["labels"]
+    } == {"bug", "security", "performance", "style"}
+
+    from review_runtime.tools.diff import _parse_diff_document
+
+    for case in cases:
+        diff = resolve_diff(case["diff_path"], dataset_path).read_text(encoding="utf-8")
+        parsed = _parse_diff_document(diff)
+        for label_value in case["labels"]:
+            assert any(
+                hunk.file == label_value["file"]
+                and label_value["line_start"] in parsed.added_lines[hunk.hunk_id]
+                and label_value["line_end"] in parsed.added_lines[hunk.hunk_id]
+                for hunk in parsed.hunks
+            ), case["case_id"]
+
+
+def test_external_empty_template_falls_back_to_exactly_three_sample_cases(
+    tmp_path: Path,
+) -> None:
+    empty = tmp_path / "dataset.yaml"
+    empty.write_text("cases: []\n", encoding="utf-8")
+
+    cases, dataset_path, is_sample = load_cases(empty)
 
     assert len(cases) == 3
     assert [case["case_id"] for case in cases] == [
         "minimal-security", "items-empty", "safe-parameterized",
     ]
-    assert sum(len(case["labels"]) for case in cases) == 2
-    assert cases[-1]["is_negative"] is True
     assert dataset_path.name == "sample.yaml"
     assert is_sample is True
 

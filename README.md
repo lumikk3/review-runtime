@@ -68,7 +68,7 @@ python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset evals/fi
 python -m review_runtime.evals.metrics --from-trace traces/
 ```
 
-runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.json` 写入 `reports/`；可用 `--trace-dir` 修改 trace 目录。三条样例乘五组共 15 个 run。样例响应来自静态回放文件，不读取 labels 生成 finding。样例与真实客户端统一以 `sha256(messages + tools)` 为键，将 LLM JSON 响应落盘到每次 run 的 `llm_cache/`；后续运行默认命中缓存，不重复调用客户端。
+runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.json` 写入 `reports/`；可用 `--trace-dir` 修改 trace 目录。显式使用三条 `sample.yaml` 乘五组共 15 个 run；默认 `dataset.yaml` 的 12 条分层样例乘五组共 60 个 run。样例响应来自静态回放文件，不读取 labels 生成 finding。样例与真实客户端统一以 `sha256(messages + tools)` 为键，将 LLM JSON 响应落盘到每次 run 的 `llm_cache/`；后续运行默认命中缓存，不重复调用客户端。
 
 **样例输出显式标注「样例数据，非真实评测结果」。这些数值只能证明跑批和计算链路可运行，不能作为真实模型效果或简历指标。**
 
@@ -89,7 +89,9 @@ D 的审查者实际写入 2 条 finding，Dprime 写入 1 条，但均被 Verif
 
 ## 数据集
 
-`review_runtime/evals/dataset.yaml` 是空模板。真实 PR 与人工标注由使用者提供，项目不会自动抓取、编造或为了改善分数修改标注。默认数据集为空或缺失样例内容时，加载器回退到 `evals/fixtures/sample.yaml` 的三条合成冒烟样例。
+`review_runtime/evals/dataset.yaml` 内置 12 条分层合成样例：9 条正例覆盖 bug/security/performance/style，3 条负例覆盖安全修复与空值保护。每条 label 都经测试确认落在对应文件的新增行上；默认五组运行产生 60 条独立 trace，覆盖九项指标的正例、负例和零分母路径。静态回放定义单独保存在 `sample_replays.json`，不会读取或推导 labels。
+
+这些样例使指标计算具有可重复的分层验收输入，**仍不构成真实 PR 上的统计显著性或模型质量结论**。真实 PR 与人工标注由使用者通过外部数据集提供，项目不会自动抓取或为了改善分数修改标注。外部数据集为空或缺失时，加载器回退到 `evals/fixtures/sample.yaml` 的三条合成冒烟样例。
 
 ```yaml
 cases:

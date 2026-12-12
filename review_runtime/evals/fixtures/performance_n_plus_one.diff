@@ -1,0 +1,9 @@
+--- a/app/users.py
++++ b/app/users.py
+@@ -1,2 +1,5 @@
+ def load_users(ids):
+-    return db.users.in_bulk(ids)
++    users = []
++    for user_id in ids:
++        users.append(db.users.get(id=user_id))
++    return users

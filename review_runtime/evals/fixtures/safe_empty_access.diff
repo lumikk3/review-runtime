@@ -1,0 +1,6 @@
+--- a/app/sequences.py
++++ b/app/sequences.py
+@@ -1,2 +1,2 @@
+ def first(values):
+-    return values[0]
++    return values[0] if values else None
