@@ -11,6 +11,7 @@ def test_instruction_matches_available_tools():
     assert messages[0].pinned
     for token in ("parse_diff", "list_hunks", "dedupe_findings"):
         assert token in instruction
+    assert "不要" in instruction and "dedupe_findings（它必然返回 NOT_FOUND）" in instruction
     assert "没有 emit_finding、verify_finding" in instruction
 
 
