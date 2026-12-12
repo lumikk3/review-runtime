@@ -215,18 +215,24 @@ skills/code-review-runtime/
 
 ## 可选补丁：A2A 消息格式（Phase 5.4）
 
-`review_runtime/a2a.py` 提供 Agent2Agent 的消息编解码与一次 `message/send` 处理，不含 HTTP 传输、流式推送和 `tasks/get`：
+`review_runtime/a2a.py` 提供 Agent2Agent 的消息编解码、`message/send`、`message/stream` 与 `tasks/get`。任务和流式结果可直接在 Python 中调用；CLI 的流式输出为逐行 JSON（NDJSON）。仍不包含 HTTP 传输与逐 token 推送：
 
 ```bash
 python -m review_runtime.a2a --card
 python -m review_runtime.a2a --request request.json --data-dir ./.review_data
+python -m review_runtime.a2a --request stream-request.json --data-dir ./.review_data
+python -m review_runtime.a2a --method tasks/get --request get-params.json --data-dir ./.review_data
 ```
 
-- **AgentCard**：`name`、`protocolVersion: 0.3.0`、`preferredTransport: JSONRPC`、`capabilities`（streaming / pushNotifications 均为 false）、默认输入输出模式，以及 `code-review` 技能（tags、examples、inputModes、outputModes）。
+完整 JSON-RPC 请求的 `method` 会被自动识别，也可用 `--method message/send|message/stream|tasks/get` 覆盖；省略时为 `message/send`。
+
+- **AgentCard**：`name`、`protocolVersion: 0.3.0`、`preferredTransport: JSONRPC`、`capabilities`（streaming=true、pushNotifications=false）、默认输入输出模式，以及 `code-review` 技能（tags、examples、inputModes、outputModes）。
 - **输入 Message**：`kind: "message"`、`role: "user"`、非空 `messageId`、非空 `parts`。diff 可以放在 `{"kind":"data","data":{"diff":"...","group":"A"}}`，也可以直接放在 `{"kind":"text","text":"..."}`；`group` 也可来自 `message.metadata.group`，缺省 `A`，非法 group 直接返回 JSON-RPC `-32602`。
-- **输出 Task**：`id = task-<sha256(messageId:group:diff)[:16]>`，`contextId` 缺省同 `id`，`status.state` 映射为 `completed` / `input-required`（`needs_human`）/ `failed`，`history` 保留请求与状态两条消息。
-- **Artifacts**：`review-report.json`（`kind: "data"` 的完整 ReviewReport）与 `review-summary.md`（`kind: "text"` 的 Markdown 报告），与 CLI 使用同一渲染函数。
-- **失败语义**：消息结构错误抛 `A2AError(-32602)`；评审过程中的异常（缺少回放 trace、diff 无法解析等）不抛出，而是返回 `state=failed` 的 Task 并在状态消息中说明原因。
+- **输出 Task**：`id = task-<sha256(messageId:group:diff)[:16]>`，`contextId` 缺省同 `id`，终态 `status.state` 映射为 `completed` / `input-required`（`needs_human`）/ `failed`，`history` 保留请求与当前状态两条消息。
+- **任务查询**：每次状态迁移都以原子替换写入 `<data-dir>/a2a-tasks/<task-id>.json`，进程重启后仍可通过 `tasks/get` 的 `{"id":"task-..."}` 查询；可选 `historyLength` 裁取最近历史，零表示不返回历史。未知任务返回 `-32001`，非法 id 或 `historyLength` 返回 `-32602`。
+- **流式状态**：`message/stream` 依次产生 `submitted` Task、`working` 状态事件（`final=false`）、每个完整 Artifact 的 `artifact-update`、终态状态事件（`final=true`）。这些事件对应真实任务迁移；失败任务直接产生 failed 终态，不伪造进度或 artifact。
+- **Artifacts**：`review-report.json`（`kind: "data"` 的完整 ReviewReport）与 `review-summary.md`（`kind: "text"` 的 Markdown 报告），与 CLI 使用同一渲染函数。流式 artifact 事件使用 `append=false`、`lastChunk=true`，不是逐 token 输出。
+- **失败语义**：消息结构错误抛 `A2AError(-32602)`；评审过程中的异常（缺少回放 trace、diff 无法解析等）不抛出，而是返回或推送 `state=failed` 的 Task 状态并持久化，在状态消息中说明原因。
 
 ## 可选补丁：GitHub Action CI（Phase 5.5）
 

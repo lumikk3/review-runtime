@@ -1,7 +1,7 @@
 """A2A（Agent2Agent）消息格式适配。
 
-只实现消息格式与一次 `message/send` 的编解码：AgentCard、Message、Task、Artifact。
-不包含 HTTP 传输、流式推送和 `tasks/get` 等远端任务管理。
+实现 AgentCard、Message、Task、Artifact，以及 message/send、message/stream、
+tasks/get。任务持久化在本地 JSON；不包含 HTTP 传输与逐 token 推送。
 """
 
 from __future__ import annotations
@@ -10,7 +10,11 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
+import re
 import sys
+import uuid
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -50,7 +54,7 @@ def agent_card(url: str = "http://localhost:8080/a2a") -> dict:
         "protocolVersion": PROTOCOL_VERSION,
         "preferredTransport": "JSONRPC",
         "capabilities": {
-            "streaming": False,
+            "streaming": True,
             "pushNotifications": False,
             "stateTransitionHistory": True,
         },
@@ -179,47 +183,157 @@ def _state_for(stop_reason: str) -> str:
     return "failed"
 
 
-async def message_send(params: Any, data_dir: str | Path | None = None) -> dict:
+def _data_dir(data_dir: str | Path | None) -> Path:
+    if data_dir is None:
+        data_dir = os.getenv("REVIEW_DATA_DIR", "./.review_data")
+    return Path(data_dir)
+
+
+def _task_path(task_id: str, data_dir: str | Path | None) -> Path:
+    return _data_dir(data_dir) / "a2a-tasks" / f"{task_id}.json"
+
+
+def _save_task(task: dict, data_dir: str | Path | None) -> None:
+    path = _task_path(task["id"], data_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(task, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _submitted_task(params: Any, data_dir: str | Path | None) -> tuple[dict, dict]:
     if not isinstance(params, dict):
-        raise A2AError(-32602, "message/send 的 params 必须是对象")
+        raise A2AError(-32602, "message 方法的 params 必须是对象")
     request = extract_request(params.get("message"))
     task_id = task_id_for(request["message_id"], request["diff"], request["group"])
     context_id = request["context_id"] or task_id
-    history = [params["message"]]
-
     run_id = _run_id(request["diff"], request["group"])
-    trace = TraceWriter(data_dir=data_dir)
+    task = _task(
+        task_id, context_id, "submitted", "评审任务已提交", [],
+        [params["message"]], {"run_id": run_id, "group": request["group"]},
+    )
+    _save_task(task, data_dir)
+    return request, task
+
+
+def _working_task(task: dict, data_dir: str | Path | None) -> dict:
+    working = _task(
+        task["id"], task["contextId"], "working", "评审正在执行", [],
+        [task["history"][0]], task.get("metadata"),
+    )
+    _save_task(working, data_dir)
+    return working
+
+
+async def _execute_task(request: dict, task: dict,
+                        data_dir: str | Path | None) -> dict:
+    trace = TraceWriter(data_dir=_data_dir(data_dir))
+    history = [task["history"][0]]
+    metadata = task.get("metadata")
     try:
-        client = create_client(run_id, data_dir=trace.data_dir)
+        client = create_client(metadata["run_id"], data_dir=trace.data_dir)
         config = Config(group=request["group"], dry_run=True)
         report = await run_review(request["diff"], config, client, trace)
     except Exception as exc:  # 失败也要返回 A2A Task，不把异常抛给调用方
-        return _task(
-            task_id, context_id, "failed", f"评审执行失败：{exc}", [], history,
-            {"run_id": run_id, "group": request["group"]},
+        final = _task(
+            task["id"], task["contextId"], "failed", f"评审执行失败：{exc}",
+            [], history, metadata,
         )
+    else:
+        text = (
+            f"评审结束：stop_reason={report.stop_reason}，"
+            f"findings={len(report.findings)}，conflicts={len(report.conflicts)}"
+        )
+        final = _task(
+            task["id"], task["contextId"], _state_for(report.stop_reason), text,
+            _artifacts(task["id"], report), history,
+            {"run_id": report.run_id, "group": report.group},
+        )
+    _save_task(final, data_dir)
+    return final
 
-    text = (
-        f"评审结束：stop_reason={report.stop_reason}，"
-        f"findings={len(report.findings)}，conflicts={len(report.conflicts)}"
-    )
-    return _task(
-        task_id, context_id, _state_for(report.stop_reason), text,
-        _artifacts(task_id, report), history,
-        {"run_id": report.run_id, "group": report.group},
-    )
+
+def _status_event(task: dict, final: bool) -> dict:
+    return {
+        "kind": "status-update",
+        "taskId": task["id"],
+        "contextId": task["contextId"],
+        "status": task["status"],
+        "final": final,
+    }
+
+
+def _artifact_event(task: dict, artifact: dict) -> dict:
+    return {
+        "kind": "artifact-update",
+        "taskId": task["id"],
+        "contextId": task["contextId"],
+        "artifact": artifact,
+        "append": False,
+        "lastChunk": True,
+    }
+
+
+def tasks_get(params: Any, data_dir: str | Path | None = None) -> dict:
+    if not isinstance(params, dict):
+        raise A2AError(-32602, "tasks/get 的 params 必须是对象")
+    task_id = params.get("id")
+    if not isinstance(task_id, str) or not re.fullmatch(r"task-[0-9a-f]{16}", task_id):
+        raise A2AError(-32602, "tasks/get 需要合法的任务 id")
+    history_length = params.get("historyLength")
+    if history_length is not None and (
+        isinstance(history_length, bool)
+        or not isinstance(history_length, int)
+        or history_length < 0
+    ):
+        raise A2AError(-32602, "historyLength 必须是非负整数")
+    path = _task_path(task_id, data_dir)
+    if not path.is_file():
+        raise A2AError(-32001, f"任务不存在：{task_id}")
+    task = json.loads(path.read_text(encoding="utf-8"))
+    if history_length is not None:
+        task["history"] = task.get("history", [])[-history_length:] if history_length else []
+    return task
+
+
+async def message_send(params: Any, data_dir: str | Path | None = None) -> dict:
+    request, task = _submitted_task(params, data_dir)
+    working = _working_task(task, data_dir)
+    return await _execute_task(request, working, data_dir)
+
+
+async def message_stream(params: Any,
+                         data_dir: str | Path | None = None) -> AsyncIterator[dict]:
+    request, task = _submitted_task(params, data_dir)
+    yield task
+    working = _working_task(task, data_dir)
+    yield _status_event(working, final=False)
+    final = await _execute_task(request, working, data_dir)
+    for artifact in final["artifacts"]:
+        yield _artifact_event(final, artifact)
+    yield _status_event(final, final=True)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m review_runtime.a2a",
-        description="A2A 消息格式适配：打印 AgentCard 或处理一次 message/send",
+        description="A2A 消息适配：AgentCard、message/send、message/stream、tasks/get",
     )
     parser.add_argument("--card", action="store_true", help="打印 AgentCard JSON")
     parser.add_argument("--url", default="http://localhost:8080/a2a")
     parser.add_argument(
         "--request",
-        help="包含 JSON-RPC message/send 请求或 params 的 JSON 文件；省略时读取 stdin",
+        help="包含 JSON-RPC 请求或 params 的 JSON 文件；省略时读取 stdin",
+    )
+    parser.add_argument(
+        "--method", choices=("message/send", "message/stream", "tasks/get"),
+        help="覆盖请求中的 method；缺省取 JSON-RPC method 或 message/send",
     )
     parser.add_argument("--data-dir")
     return parser
@@ -236,9 +350,27 @@ def main() -> None:
         return
     raw = Path(args.request).read_text(encoding="utf-8") if args.request else sys.stdin.read()
     payload = json.loads(raw)
+    inferred_method = payload.get("method") if isinstance(payload, dict) else None
+    method = args.method or inferred_method or "message/send"
+    if method not in {"message/send", "message/stream", "tasks/get"}:
+        print(json.dumps({
+            "jsonrpc": "2.0",
+            "error": {"code": -32601, "message": f"未实现的方法 {method!r}"},
+        }, ensure_ascii=False, indent=2))
+        raise SystemExit(2)
     params = payload.get("params", payload) if isinstance(payload, dict) else payload
     try:
-        task = asyncio.run(message_send(params, data_dir=args.data_dir))
+        if method == "message/stream":
+            async def emit_stream() -> None:
+                async for event in message_stream(params, data_dir=args.data_dir):
+                    print(json.dumps(event, ensure_ascii=False), flush=True)
+
+            asyncio.run(emit_stream())
+            return
+        if method == "tasks/get":
+            task = tasks_get(params, data_dir=args.data_dir)
+        else:
+            task = asyncio.run(message_send(params, data_dir=args.data_dir))
     except A2AError as exc:
         print(json.dumps({
             "jsonrpc": "2.0",
