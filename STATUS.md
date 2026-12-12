@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T20:29:00+08:00
+last_verified_at: 2026-12-12T20:48:00+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -21,7 +21,7 @@ last_verified_at: 2026-12-12T20:29:00+08:00
 
 ## known_issues
 - 本机 docker.io 不可达（`registry-1.docker.io` 连接超时），官方镜像无法拉取；沙箱镜像 `review-runtime-sandbox:py312` 由本地已有的 `python:3.12-slim` 加 pytest 构建，换机器时需按 `docker/sandbox.Dockerfile` 重新构建。官方 `python:*-slim` 镜像不含 pytest，直接使用会返回 `NOT_FOUND` 并提示。
-- 真实模型（mimo-v2.6-flash）共跑两轮，仅一次成功、样本量 1，不构成质量结论：注入 schema 与流程约束前 `stop_reason=stuck`（0 finding，5 步，7935 tokens，编造 finding id 后连续 PARSE_ERROR）；注入约束后 `stop_reason=completed`（1 条 security finding、1 条 confirmed verdict、5 步、12983 tokens）。仍存在模型行为瑕疵：出现一次 `fetch_original` 传 hunk id 导致 `NOT_FOUND`，且最终报告由正文 JSON 直接给出、未走 `emit_finding`；聚合层按 schema 校验后接受。样例五组指标仍全部来自回放，未用真实运行替换或伪造。
+- 真实模型（mimo-v2.6-flash）共跑三轮，样本量 1 份 diff，不构成质量结论：注入 schema 与流程约束前 `stop_reason=stuck`（0 finding，5 步，7935 tokens）；仅注入约束后 `completed`（1 条 security finding、5 步、12983 tokens，出现一次 `fetch_original` 误传 hunk_id 的 `NOT_FOUND`）；修正 ref_id 语义后 `completed`（同样 1 条 finding + 1 条 confirmed verdict，3 步、6834 tokens，全程无工具错误）。仍存在的模型侧瑕疵：报告由正文 JSON 直接给出、未走 `emit_finding`，聚合层按 schema 校验后接受。样例五组指标仍全部来自回放，未用真实运行替换或伪造。
 - CI 已在 lumikk3/review-runtime 真实触发：run #1（commit 6940c19）与 run #2（commit 82d309d）均 Success，总时长 27s / 28s，test 矩阵 3.11/3.12 两个 job 全部通过，smoke job 23s，产出 1 个 artifact。仓库已由私有改为公开，匿名访问 https://github.com/lumikk3/review-runtime 返回 200 且显示 Public；本机对 api.github.com 存在匿名 403 限流，运行状态改用页面读取。
 
 ## assumptions

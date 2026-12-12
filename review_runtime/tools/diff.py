@@ -251,7 +251,10 @@ async def fetch_original(ref_id: str, store: ContentStore):
     original = store.get(ref_id)
     if original is None:
         return error_result(
-            "NOT_FOUND", f"ref_id={ref_id} 不存在", "使用截断结果中提供的 ref_id"
+            "NOT_FOUND",
+            f"ref_id={ref_id!r} 不存在；ref_id 不是 hunk_id",
+            "ref_id 只出现在被截断的工具结果（ref_id=...）或原始 diff 引用中；"
+            "查看 hunk 内容请改调 list_hunks 或 read_file_context",
         )
     return original
 
@@ -288,7 +291,7 @@ def register_tools() -> None:
     ), read_file_context)
     register(ToolSpec(
         name="fetch_original",
-        description="拿到截断或原始 diff 的 ref_id 后核对原文时使用；不要凭角色转述代替；返回未截断文本。",
+        description="拿到截断或原始 diff 的 ref_id 后核对原文时使用；ref_id 不是 hunk_id，hunk 内容用 list_hunks 或 read_file_context；返回未截断文本。",
         params=FetchOriginalParams,
         risk="read",
         idempotent=True,

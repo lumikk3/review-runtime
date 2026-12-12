@@ -222,6 +222,8 @@ def _initial_messages(diff: str, board: Blackboard, resumed: bool) -> list[Messa
         "4. 需要时可用 verify_finding、dedupe_findings；\n"
         "5. 不再调用工具时，只输出一个符合下方 ReviewReport JSON Schema 的 JSON 对象。\n"
         "硬性约束：finding_id 只能取自工具返回结果，禁止自行编造 id；"
+        "hunk_id 不是 ref_id，查看 hunk 内容用 list_hunks，fetch_original 只接受被截断结果里给出的 "
+        "ref_id；"
         "severity 只能是 blocker、major、minor、nit；category 只能是 bug、security、"
         "performance、style；输出不要用 markdown 代码块，不要附加解释文字。\n"
         f"ReviewReport JSON Schema：{schema}"
