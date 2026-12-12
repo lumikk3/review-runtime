@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T21:34:00+08:00
+last_verified_at: 2026-12-12T21:50:00+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -15,6 +15,7 @@ last_verified_at: 2026-12-12T21:34:00+08:00
 - phase5.4: A2A 消息格式（review_runtime/a2a.py，AgentCard + message/send，commit 6956de1）
 - phase5.5: GitHub Action CI（.github/workflows/ci.yml，pytest 矩阵 + 回放 smoke）
 - phase5.1-fix: 沙箱镜像自带 pytest（docker/sandbox.Dockerfile），真实容器验证通过
+- option1: 真实模型 B/C/D/Dprime 四组隔离运行与对比；修复解析恢复消息协议，102 tests passed
 
 ## in_progress
 - none
@@ -22,6 +23,7 @@ last_verified_at: 2026-12-12T21:34:00+08:00
 ## known_issues
 - 本机 docker.io 不可达（`registry-1.docker.io` 连接超时），官方镜像无法拉取；沙箱镜像 `review-runtime-sandbox:py312` 由本地已有的 `python:3.12-slim` 加 pytest 构建，换机器时需按 `docker/sandbox.Dockerfile` 重新构建。官方 `python:*-slim` 镜像不含 pytest，直接使用会返回 `NOT_FOUND` 并提示。
 - 真实模型（mimo-v2.6-flash）共跑五轮、单一样例，不构成质量结论：注入约束前 `stuck`（0 finding，5 步）；注入 schema/流程约束后 `completed`（1 finding，5 步，12983 tokens，`fetch_original` 误传 hunk_id）；修正 ref_id 语义后 `completed`（1 finding + 1 自证 verdict，3 步，6834 tokens）；指令对齐工具集并禁止自证后 `completed`（1 finding、`verdicts` 为空，4 步，8941 tokens，提前调用 `dedupe_findings` 得到一次 `NOT_FOUND`）；补时序约束后 `completed`（1 finding、`verdicts` 为空，3 步，6647 tokens，**工具错误 0 次**）。样例五组指标仍全部来自回放，未用真实运行替换或伪造。
+- 选项 1 已按 B→C→D→Dprime 使用真实模型和独立数据目录完成：四组均 `completed`；B/C 分别用 3/5 步、6870/13486 tokens，各保留 1 条命中标签的 finding 且工具错误为 0；D/Dprime 分别用 15/11 步、21868/15258 tokens，工具错误为 4/2，审查者写入的 2/1 条 finding 均被 Verifier 判为 `refuted`，终态 finding 为 0。对比只代表单条合成样例的单次运行，产物在 reports/real_model_group_comparison.{json,md}，不计算不适用的真实美元成本。
 - CI 已在 lumikk3/review-runtime 真实触发：run #1（commit 6940c19）与 run #2（commit 82d309d）均 Success，总时长 27s / 28s，test 矩阵 3.11/3.12 两个 job 全部通过，smoke job 23s，产出 1 个 artifact。仓库已由私有改为公开，匿名访问 https://github.com/lumikk3/review-runtime 返回 200 且显示 Public；本机对 api.github.com 存在匿名 403 限流，运行状态改用页面读取。
 
 ## assumptions
@@ -50,15 +52,14 @@ last_verified_at: 2026-12-12T21:34:00+08:00
 - A2A 只做消息格式与一次 message/send：Task id 为 sha256(messageId:group:diff)[:16]，status.state 由 stop_reason 映射（completed / needs_human→input-required / 其余→failed），评审异常收敛为 failed Task；不含 HTTP 传输、流式、tasks/get，参数错误用 JSON-RPC -32602。为复用报告渲染，report 模块的 `_markdown` 改名为公开的 `render_markdown`，行为不变。
 - CI 工作流在 LLM_API_KEY 为空下只跑回放，不产生真实模型调用与指标；smoke job 的断言逻辑（九个 float 指标）已在本地用同一脚本对五组样例 trace 验证通过，tests/test_ci_workflow.py 守护工作流结构与 fixture 路径。
 - 远端为 https://github.com/lumikk3/review-runtime.git（公开），推送分支为 master；CI 触发条件为 master/main 的 push 与 pull_request。凭据由本机 Git Credential Manager 提供，仓库与令牌均未写入仓库文件，也未在命令中回显。
-- 真实端点适配：Message 保留 assistant 的 `tool_calls` 与 tool 消息的 `tool_call_id`（可选字段，旧 trace 仍可加载），请求按 OpenAI 协议序列化；响应中的 `tool_calls: null` 归零处理；客户端读超时由 `LLM_TIMEOUT_S` 控制，默认 120s。三项均在 mimo-v2.6-flash 真实调用中暴露并修复，见 known_issues。
+- 真实端点适配：Message 保留 assistant 的 `tool_calls` 与 tool 消息的 `tool_call_id`（可选字段，旧 trace 仍可加载），请求按 OpenAI 协议序列化；响应中的 `tool_calls: null` 归零处理；客户端读超时由 `LLM_TIMEOUT_S` 控制，默认 120s。LLM 报告解析失败不是工具调用，修复提示以 `user` 消息回传，避免无 `tool_call_id` 的 tool 消息被真实端点以 400 拒绝。上述适配均在真实调用中验证。
 - 本地真实模型配置从仓库根的 `review_runtime.local.env` 读取（已被 `*.local.env` 忽略），只用于本机验证，不进入代码、日志或提交。
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
-- Phase 0–5.5 主线已全部完成，默认不做额外改动。以下为可选新需求，需用户明确指定编号后再执行，仍按「一个补丁一次提交」推进：
-  1. 用真实模型跑 B/C/D/Dprime 四组，产出组间对比（当前五组指标仍全部来自回放）。
+- 用户已确认按顺序执行选项 1–5，仍按「一个补丁一次提交」推进；选项 1 已完成，下一项为选项 2：
   2. 填充 dataset.yaml 的 cases 与 labels，扩充评测样本，使七项指标具备统计意义。
   3. 把 docker/sandbox.Dockerfile 的镜像构建接入 CI，去掉「换机器需本地重建镜像」的限制。
   4. 改用官方 mcp SDK，或为 MCP 增加 HTTP/SSE 传输。
   5. 为 A2A 增加 tasks/get 与流式状态，补齐当前只做一次 message/send 的缺口。
-- 任何选项都需你确认后再动手；真实模型运行需要本机 review_runtime.local.env 提供 LLM_API_KEY。
+- 真实模型运行需要本机 review_runtime.local.env 提供 LLM_API_KEY；该文件与运行产物均不入库。

@@ -246,9 +246,13 @@ async def test_parse_error_reasks_once_then_uses_parse_fallback(tmp_path) -> Non
     assert "degraded:llm_response" in board.decisions
     assert state.consecutive_failures == 0
     repair_messages = [
-        message for message in client.messages[1] if message.role == "tool"
+        message for message in client.messages[1] if message.role == "user"
     ]
-    assert json.loads(repair_messages[0].content)["error"]["code"] == "PARSE_ERROR"
+    assert len(repair_messages) == 2
+    repair = repair_messages[-1]
+    assert repair.tool_call_id is None
+    assert '"code": "PARSE_ERROR"' in repair.content
+    assert not any(message.role == "tool" for message in client.messages[1])
 
 
 async def test_overflow_emits_trace_and_exceeds_budget(tmp_path) -> None:

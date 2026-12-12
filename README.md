@@ -72,6 +72,21 @@ runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.
 
 **样例输出显式标注「样例数据，非真实评测结果」。这些数值只能证明跑批和计算链路可运行，不能作为真实模型效果或简历指标。**
 
+### 真实模型四组单次对比（2026-12-12）
+
+已用 `mimo-v2.6-flash` 对同一 `minimal.diff` 依次运行 B/C/D/Dprime；每组使用独立数据目录，避免跨 run 的幂等缓存跳过工具副作用。四组均为 `completed`：
+
+| group | steps | tokens | 最终 findings | 工具错误 | recall |
+|---|---:|---:|---:|---:|---:|
+| B | 3 | 6870 | 1 | 0 | 1.00 |
+| C | 5 | 13486 | 1 | 0 | 1.00 |
+| D | 15 | 21868 | 0 | 4 | 0.00 |
+| Dprime | 11 | 15258 | 0 | 2 | 0.00 |
+
+D 的审查者实际写入 2 条 finding，Dprime 写入 1 条，但均被 Verifier 判为 `refuted`，因此终态 finding 为 0；这与 B/C 的直接报告路径形成了可审计差异。详细请求、工具错误和 verdict 保留在各组 JSONL trace，汇总产物为 `reports/real_model_group_comparison.json` 与 `.md`（运行产物不入库）。
+
+**这是真实模型在单条合成样例上的单次运行，不是真实 PR 质量结论或统计基准。** 未计算真实美元成本，因为项目既有的 `gpt-4o-mini` 单价假设不适用于本次模型。
+
 ## 数据集
 
 `review_runtime/evals/dataset.yaml` 是空模板。真实 PR 与人工标注由使用者提供，项目不会自动抓取、编造或为了改善分数修改标注。默认数据集为空或缺失样例内容时，加载器回退到 `evals/fixtures/sample.yaml` 的三条合成冒烟样例。

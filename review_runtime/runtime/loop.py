@@ -462,9 +462,20 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             state.phase = "OBSERVE"
 
         if current_result is not None:
-            _append_tool_message(
-                messages, current_result, state.step, current_tool_call_id
-            )
+            if tool_name is None:
+                content = json.dumps(
+                    {"ok": False, "error": current_result.error},
+                    ensure_ascii=False, sort_keys=True,
+                )
+                repair = f"上一次响应未通过 ReviewReport 校验，请修正后重新输出：{content}"
+                messages.append(Message(
+                    role="user", content=repair, tokens=count_tokens(repair),
+                    kind="plan", step=state.step,
+                ))
+            else:
+                _append_tool_message(
+                    messages, current_result, state.step, current_tool_call_id
+                )
             if current_result.ok:
                 state.consecutive_failures = 0
                 _set_last_error(board, None)
