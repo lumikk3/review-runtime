@@ -159,6 +159,21 @@ python -m review_runtime.mcp_server --role orchestrator --data-dir ./.review_dat
 - **协议子集**：已实现 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`；返回 JSON-RPC 标准错误码 `-32700` / `-32600` / `-32601` / `-32602` / `-32603`。未实现 resources、prompts、sampling、logging 与 HTTP/SSE 传输。
 - 它只暴露工具层，不包含 PLAN→ACT→OBSERVE 循环与报告聚合；完整评审仍用 CLI 或 runner。
 
+## 可选补丁：SKILLS 化（Phase 5.3）
+
+`skills/code-review-runtime/` 是一个可直接加载的技能包：
+
+```text
+skills/code-review-runtime/
+├── SKILL.md            # YAML frontmatter: name / description，正文为使用契约
+└── scripts/review.py   # 仅把参数转交给 python -m review_runtime.cli review
+```
+
+- 入口脚本不复制任何评审逻辑，只做路径引导与参数转交，避免技能与 Runtime 实现漂移。
+- `SKILL.md` 写明何时使用、前置条件、命令、输出契约（`reports/review.json` + `review.md` + trace 位置）、可选的 MCP / Docker / 指标入口，以及不得修改 labels、样例数据必须标注等限制。
+- 安装：把 `skills/code-review-runtime/` 整个目录复制到技能目录（例如 `~/.trae-cn/skills/` 或项目内 `.trae/skills/`）。
+- 验证：`tests/test_skill.py` 会检查 frontmatter、`--help` 转交，并在临时目录真实跑一次样例回放，断言 `reports/review.json`、`review.md` 与 `--data-dir` 下的 trace 目录都存在。
+
 ## 设计取舍
 
 - **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。

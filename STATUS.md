@@ -1,7 +1,7 @@
 # STATUS
-current_phase: 5.2
+current_phase: 5.3
 phase_status: passed
-last_verified_at: 2026-12-12T17:33:35+08:00
+last_verified_at: 2026-12-12T17:52:24+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -10,7 +10,8 @@ last_verified_at: 2026-12-12T17:33:35+08:00
 - phase3: M5 roles + shared blackboard + aggregation + CLI (commit 619e300)
 - phase4: dataset template + sample fixtures + five-group runner + metrics + README
 - phase5.1: 测试生成 + Docker 沙箱（generate_test / run_tests，commit db23fdb）
-- phase5.2: MCP 化（review_runtime/mcp_server.py，零新增依赖）
+- phase5.2: MCP 化（review_runtime/mcp_server.py，零新增依赖，commit e5704bd）
+- phase5.3: SKILLS 化（skills/code-review-runtime，SKILL.md + 转交脚本）
 
 ## in_progress
 - none
@@ -41,6 +42,7 @@ last_verified_at: 2026-12-12T17:33:35+08:00
 - compute_metrics 只读 TraceEvent 与 labels；CLI 从同一 JSONL 最后 checkpoint 动态附加 findings、verdicts、stop_reason 和上下文峰值，不修改 TraceEvent/Config 契约，也不从报告文本算指标。
 - MCP 服务是工具层适配器：一个进程固定一个 --role（默认 orchestrator），tools/list 只返回该角色可见工具，tools/call 复用 dispatch 的权限/校验/幂等/超时；run_tests 与 post_review_comment 仅在 --allow-write 下暴露，等价于循环中的 NEEDS_HUMAN 确认。
 - MCP 只实现 initialize、notifications/initialized、ping、tools/list、tools/call 与 JSON-RPC 标准错误码；不实现 resources、prompts、sampling、logging 和 HTTP/SSE 传输。会话状态（RunState/Blackboard/ContentStore）随进程存活，幂等键写入 data_dir/mcp-content.sqlite3。
+- SKILLS 化只提供技能清单与参数转交脚本，SKILL.md 的 frontmatter name 固定为 code-review-runtime；脚本通过 parents[3] 定位仓库根目录，因此技能目录必须与仓库保持 `skills/<name>/scripts/` 的相对结构，复制到外部技能目录时需保留该结构或已安装 review_runtime 包。
 
 ## next_step
-- 等待用户明确选择下一个 Phase 5.x 可选补丁（SKILLS 化 / A2A / GitHub Action CI）；默认不执行。
+- 等待用户明确选择下一个 Phase 5.x 可选补丁（A2A / GitHub Action CI）；默认不执行。
