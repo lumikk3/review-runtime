@@ -169,18 +169,22 @@ def _append_response(messages: list[Message], response, step: int) -> None:
     content = response.content or json.dumps(
         {"tool_calls": response.tool_calls}, ensure_ascii=False, sort_keys=True
     )
-    messages.append(_message(
+    message = _message(
         "assistant", content, "plan" if response.tool_calls else "decision", step
-    ))
+    )
+    message.tool_calls = response.tool_calls or None
+    messages.append(message)
 
 
-def _append_result(messages: list[Message], result: ToolResult, step: int) -> None:
+def _append_result(messages: list[Message], result: ToolResult, step: int,
+                   tool_call_id: str | None = None) -> None:
     content = result.content if result.ok else json.dumps(
         {"ok": False, "error": result.error}, ensure_ascii=False, sort_keys=True
     )
     message = _message("tool", content, "observation", step)
     message.pinned = False
     message.ref_id = result.ref_id
+    message.tool_call_id = tool_call_id
     messages.append(message)
 
 
@@ -226,7 +230,7 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
                 result = await dispatch(
                     role, tool_name, call["args"], state, board, store
                 )
-                _append_result(messages, result, step)
+                _append_result(messages, result, step, call.get("id"))
                 result_size += len(result.content)
                 if not result.ok and result.error is not None:
                     error_code = result.error["code"]

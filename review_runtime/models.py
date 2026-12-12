@@ -23,6 +23,8 @@ class Message:
     pinned: bool = False
     ref_id: str | None = None
     step: int = 0
+    tool_calls: list[dict] | None = None
+    tool_call_id: str | None = None
 
 
 @dataclass

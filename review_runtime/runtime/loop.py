@@ -233,7 +233,7 @@ def _initial_messages(diff: str, board: Blackboard, resumed: bool) -> list[Messa
 
 
 def _append_tool_message(messages: list[Message], result: ToolResult,
-                         step: int) -> None:
+                         step: int, tool_call_id: str | None = None) -> None:
     if result.ok:
         content = result.content
     else:
@@ -247,6 +247,7 @@ def _append_tool_message(messages: list[Message], result: ToolResult,
         kind="observation",
         ref_id=result.ref_id,
         step=step,
+        tool_call_id=tool_call_id,
     ))
 
 
@@ -363,6 +364,7 @@ async def run_review(diff: str, config: Config, client: LLMClient,
         tool_signature = None
         current_signature = None
         current_result = None
+        current_tool_call_id = None
 
         if state.phase == "PLAN":
             state.step += 1
@@ -383,7 +385,8 @@ async def run_review(diff: str, config: Config, client: LLMClient,
                 )
                 messages.append(Message(
                     "assistant", content, count_tokens(content),
-                    "plan" if response.tool_calls else "decision", step=state.step
+                    "plan" if response.tool_calls else "decision", step=state.step,
+                    tool_calls=response.tool_calls or None,
                 ))
                 if response.tool_calls:
                     _set_pending_tools(board, response.tool_calls)
@@ -416,6 +419,7 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             _set_pending_tools(board, pending[1:])
             tool_name = call["name"]
             args = call["args"]
+            current_tool_call_id = call.get("id")
             tool_signature = action_signature(tool_name, args)
             current_signature = tool_signature
             if tool_name in _GATED_TOOLS and tool_signature != confirmed_signature:
@@ -443,7 +447,9 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             state.phase = "OBSERVE"
 
         if current_result is not None:
-            _append_tool_message(messages, current_result, state.step)
+            _append_tool_message(
+                messages, current_result, state.step, current_tool_call_id
+            )
             if current_result.ok:
                 state.consecutive_failures = 0
                 _set_last_error(board, None)

@@ -25,6 +25,41 @@ class LLMClient(Protocol):
                        tools: list[dict]) -> LLMResponse: ...
 
 
+def _message_payload(message: Message) -> dict[str, Any]:
+    payload: dict[str, Any] = {"role": message.role, "content": message.content}
+    if message.tool_calls:
+        payload["tool_calls"] = [
+            {
+                "id": call.get("id") or f"call_{index}",
+                "type": "function",
+                "function": {
+                    "name": call["name"],
+                    "arguments": json.dumps(
+                        call.get("args", {}), ensure_ascii=False, sort_keys=True
+                    ),
+                },
+            }
+            for index, call in enumerate(message.tool_calls)
+        ]
+    if message.tool_call_id:
+        payload["tool_call_id"] = message.tool_call_id
+    return payload
+
+
+def _parse_tool_calls(message: dict) -> list[dict]:
+    calls: list[dict] = []
+    for call in message.get("tool_calls") or []:
+        function = call["function"]
+        raw_args = function.get("arguments", "{}")
+        args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+        calls.append({
+            "id": call.get("id") or f"call_{len(calls)}",
+            "name": function["name"],
+            "args": args,
+        })
+    return calls
+
+
 class OpenAICompatibleClient:
     def __init__(self, model: str | None = None, base_url: str | None = None,
                  api_key: str | None = None) -> None:
@@ -33,32 +68,27 @@ class OpenAICompatibleClient:
             base_url or os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
         ).rstrip("/")
         self.api_key = api_key if api_key is not None else os.getenv("LLM_API_KEY", "")
+        self.timeout_s = float(os.getenv("LLM_TIMEOUT_S", "120"))
 
     async def generate(self, messages: list[Message],
                        tools: list[dict]) -> LLMResponse:
         payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [
-                {"role": message.role, "content": message.content}
-                for message in messages
-            ],
+            "messages": [_message_payload(message) for message in messages],
         }
         if tools:
             payload["tools"] = tools
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(self.timeout_s)
+        ) as client:
             response = await client.post(
                 f"{self.base_url}/chat/completions", json=payload, headers=headers
             )
         response.raise_for_status()
         data = response.json()
         message = data["choices"][0]["message"]
-        tool_calls = []
-        for call in message.get("tool_calls", []):
-            function = call["function"]
-            raw_args = function.get("arguments", "{}")
-            args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-            tool_calls.append({"name": function["name"], "args": args})
+        tool_calls = _parse_tool_calls(message)
         usage = data.get("usage", {})
         return LLMResponse(
             content=message.get("content"),
