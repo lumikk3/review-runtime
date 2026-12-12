@@ -29,6 +29,12 @@ PINNED_KINDS = frozenset({"instruction", "goal", "decision", "summary"})
 MAX_STEPS_PER_ROLE = 8
 VERIFIER_MAX_STEPS = 4
 
+SANDBOX_TIMEOUT_S = 60.0
+SANDBOX_IMAGE = "python:3.11-slim"
+SANDBOX_MEMORY = "256m"
+SANDBOX_CPUS = "1"
+SANDBOX_PIDS = "128"
+
 
 @dataclass(frozen=True)
 class Config:

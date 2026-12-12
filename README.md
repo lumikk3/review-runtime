@@ -111,6 +111,26 @@ cases:
 
 `TraceEvent` 的既有契约不变。指标读取器从**同一个 JSONL 的最后一个 checkpoint**取得 findings、verdicts、stop_reason 和上下文峰值，并动态附加到最后一个内存事件；不会读取报告文本反推分数，也不会用看似合理的默认值伪造缺失事实。缺少事件或 checkpoint 的 trace 会报错。
 
+## 可选补丁：测试生成与 Docker 沙箱（Phase 5.1）
+
+这两个工具属于可选的 Phase 5 补丁，主线评审流程不依赖它们。
+
+`generate_test` 读取黑板上已提交的 `Finding`，用确定性模板生成 pytest 草稿：文件、行号、类别、严重度、证据、触发条件与建议修复都以注释形式写入，测试体是显式的 `pytest.fail(...)`，提醒补全复现与断言。草稿写入 `ContentStore`，返回 `ref_id`；同一个 finding 反复调用返回同一份内容。
+
+`run_tests` 在 Docker 沙箱内执行单个测试文件，`test_path` 可以是真实文件路径，也可以是 `generate_test` 返回的 `ref_id`（会先物化到临时目录）。沙箱固定使用以下约束：
+
+```text
+--rm --network=none --read-only
+--tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges
+--memory 256m --cpus 1 --pids-limit 128
+-v <测试目录>:/sandbox:ro -w /sandbox
+python:3.11-slim python -m pytest -q -p no:cacheprovider <file>
+```
+
+超时为 60 秒（`SANDBOX_TIMEOUT_S`），可通过 `REVIEW_DOCKER_IMAGE` 覆盖镜像。Docker 不可用、daemon 未启动、镜像拉取失败或沙箱超时都返回既有错误码的结构化 `ToolResult`（`NOT_FOUND` / `TIMEOUT`），不会抛出异常；测试自身失败（退出码 1）属于正常结果，返回 `passed=false` 与输出。`run_tests` 是 `write` 工具，运行时仍会在执行前把调用挂起为 `NEEDS_HUMAN` 等待确认。
+
+本机未启动 Docker daemon 时只能验证错误分支，真实容器内执行需在本机具备可用 daemon 后自行确认，详见 `STATUS.md` 的 known_issues。
+
 ## 设计取舍
 
 - **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。

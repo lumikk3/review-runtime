@@ -1,7 +1,7 @@
 # STATUS
-current_phase: 4
+current_phase: 5.1
 phase_status: passed
-last_verified_at: 2026-12-12T06:49:50+08:00
+last_verified_at: 2026-12-12T16:57:11+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -9,12 +9,14 @@ last_verified_at: 2026-12-12T06:49:50+08:00
 - phase2: loop control + error recovery + fault matrix (commit 77e3047)
 - phase3: M5 roles + shared blackboard + aggregation + CLI (commit 619e300)
 - phase4: dataset template + sample fixtures + five-group runner + metrics + README
+- phase5.1: 测试生成 + Docker 沙箱（generate_test / run_tests）
 
 ## in_progress
 - none
 
 ## known_issues
-- none
+- 本机安装了 docker CLI，但 Docker Desktop daemon 未启动（`error during connect ... dockerDesktopLinuxEngine`）。因此 run_tests 的真实容器内执行路径未在本机验证；已验证的是：命令构造（只读挂载、--network=none、cap-drop、超时）、Docker 缺失/daemon 不可用/超时/测试失败的返回分支。需要可用 daemon 后才能确认容器内 pytest 结果。
+
 
 ## assumptions
 - 自动客户端选择工厂命名为 create_client；LLM_API_KEY 为空或仅空白时使用 ReplayClient；内置 sample 与 minimal.diff 的 A/D 组 run_id 有包内回放，其他 run_id 需要已有 JSONL trace。
@@ -22,7 +24,7 @@ last_verified_at: 2026-12-12T06:49:50+08:00
 - 默认 trace 目录为 REVIEW_DATA_DIR/traces；该目录不存在目标文件时，统一从包内 evals/fixtures/trace_<run_id>.jsonl 查找回放。
 - apply_budget 契约只返回消息列表；overflow 的 trace 与 stop_reason 由 Phase 2 状态机依据 OBSERVE 后的 budget_level 处理。
 - 原始 diff 的 ref_id 保存在 Blackboard.decisions 的 original_diff_ref: 前缀项中，供 read_file_context、静态检查和 Verifier 回取。
-- generate_test 与 run_tests 在 Phase 1 仅注册契约并返回未启用状态，不生成测试或调用 Docker。
+- generate_test 与 run_tests 在 Phase 1 仅注册契约；Phase 5.1 起真正实现：generate_test 返回确定性 pytest 草稿并写入 ContentStore（risk 仍为 read，不落盘仓库），run_tests 接受文件路径或草稿 ref_id，在 Docker 沙箱中只读挂载、--network=none 执行。
 - 规格自带 minimal.diff 的旧行数声明为 5，但实际包含 6 行旧文件内容；解析器保留其尾部上下文，不修改 fixture。
 - 为不改变数据契约，循环的报告、待执行工具、最近错误、水位、恢复次数和角色 Fact 以带前缀的结构化字符串保存在 Blackboard.decisions，并随 checkpoint 恢复。
 - run_id 使用 review-<sha256(diff)[:16]>，非 A 组追加小写 group 后缀以隔离 trace；同一 trace 的终态再次运行直接返回已有结果，不重复调用 LLM。
@@ -38,4 +40,4 @@ last_verified_at: 2026-12-12T06:49:50+08:00
 - compute_metrics 只读 TraceEvent 与 labels；CLI 从同一 JSONL 最后 checkpoint 动态附加 findings、verdicts、stop_reason 和上下文峰值，不修改 TraceEvent/Config 契约，也不从报告文本算指标。
 
 ## next_step
-- 等待用户明确选择 Phase 5.x 可选补丁；默认不执行。
+- 等待用户明确选择下一个 Phase 5.x 可选补丁（MCP 化 / SKILLS 化 / A2A / GitHub Action CI）；默认不执行。
