@@ -32,13 +32,14 @@ def finding_args():
         "trigger": "不可信 uid 被直接插入 SQL 查询",
         "suggestion": "使用参数化查询传递 uid",
         "confidence": 0.98,
-        "author_role": "security_auditor",
-        "step": 1,
     }
 
 
 def make_finding(**overrides):
-    return Finding(id=FINDING_ID, **(finding_args() | overrides))
+    return Finding(
+        id=FINDING_ID, author_role="security_auditor", step=1,
+        **finding_args(), **overrides,
+    )
 
 
 class ConcurrentRoleClient:

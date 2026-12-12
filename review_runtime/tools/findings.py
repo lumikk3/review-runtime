@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from review_runtime.config import DEDUP_IOU_THRESHOLD
 from review_runtime.models import (
     Blackboard,
+    Category,
     Finding,
     RunState,
+    Severity,
     ToolResult,
     ToolSpec,
     Verdict,
@@ -30,15 +33,19 @@ class EmitFindingParams(BaseModel):
     file: str
     line_start: int
     line_end: int
-    category: str
+    category: Category
     rule_id: str | None = None
-    severity: str
+    severity: Severity
     evidence: str
     trigger: str
     suggestion: str
     confidence: float = Field(ge=0.0, le=1.0)
-    author_role: str
-    step: int
+    author_role: str | None = Field(
+        default=None, description="由运行时按调用角色填写，传入值会被忽略",
+    )
+    step: int | None = Field(
+        default=None, description="由运行时按当前步数填写，传入值会被忽略",
+    )
 
 
 class VerifyFindingParams(BaseModel):
@@ -59,12 +66,16 @@ def _finding_id(author_role: str, file: str, line_start: int,
 
 async def emit_finding(state: RunState, board: Blackboard, store: ContentStore,
                        **args):
+    args.pop("author_role", None)
+    args.pop("step", None)
     try:
         finding = Finding(
             id=_finding_id(
-                args["author_role"], args["file"], args["line_start"],
+                state.actor_role, args["file"], args["line_start"],
                 args["line_end"], args["category"],
             ),
+            author_role=state.actor_role,
+            step=state.step,
             **args,
         )
     except ValidationError as exc:
@@ -96,6 +107,10 @@ def _is_duplicate(a: Finding, b: Finding) -> bool:
     ) or bool(a.rule_id and a.rule_id == b.rule_id and a.file == b.file)
 
 
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"[A-Za-z_][A-Za-z0-9_]{3,}", text))
+
+
 async def verify_finding(finding_id: str, state: RunState,
                          board: Blackboard, store: ContentStore):
     finding = next((item for item in board.findings if item.id == finding_id), None)
@@ -124,18 +139,26 @@ async def verify_finding(finding_id: str, state: RunState,
             text for number, text in parsed.source_lines.get(hunk.hunk_id, [])
             if number in added_lines and finding.line_start <= number <= finding.line_end
         )
-    code_exists = bool(evidence_source and finding.evidence in evidence_source)
-    trigger_valid = code_exists and bool(finding.trigger.strip())
+    code_exists = bool(evidence_source)
+    cites_code = bool(_tokens(evidence_source) & _tokens(finding.evidence))
+    trigger_valid = code_exists and cites_code and bool(finding.trigger.strip())
     fix_safe = code_exists and bool(finding.suggestion.strip())
     if not code_exists:
         status = "refuted"
-        reason = "原始 diff 中未找到与行号和 evidence 同时匹配的代码"
+        reason = "finding 的行号不在原始 diff 的新增行内"
     elif trigger_valid and fix_safe:
         status = "confirmed"
-        reason = "原始 diff 的行号与 evidence 匹配，trigger 和 suggestion 完整"
+        reason = "finding 行号命中新增代码，evidence 引用了该行标识符，trigger 与 suggestion 完整"
     else:
         status = "downgraded"
-        reason = "代码存在，但 trigger 或 suggestion 不完整"
+        missing = []
+        if not cites_code:
+            missing.append("evidence 未引用该行代码")
+        if not finding.trigger.strip():
+            missing.append("trigger 为空")
+        if not finding.suggestion.strip():
+            missing.append("suggestion 为空")
+        reason = "代码存在，但" + "、".join(missing)
     verdict = Verdict(
         finding_id=finding_id,
         status=status,

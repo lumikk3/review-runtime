@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T22:36:06+08:00
+last_verified_at: 2026-12-12T22:54:52+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -20,6 +20,7 @@ last_verified_at: 2026-12-12T22:36:06+08:00
 - option3: CI 新增沙箱镜像构建、真实容器 smoke 与 GHCR 发布；本地同命令构建及容器 smoke 通过，105 tests passed
 - option4: MCP 新增标准库 HTTP/SSE 传输与客户端会话隔离，真实 HTTP/SSE 端到端验证通过，106 tests passed
 - option5: A2A 新增持久化 tasks/get 与 message/stream 状态/artifact 事件，成功、失败及 CLI NDJSON 流验证通过，110 tests passed
+- fix1: 修复多角色真实运行的 Verifier 语义、emit_finding schema、静态检查器兼容与多角色 orchestrator 指令；五组同批真实运行全部 completed 且各 1 条命中 finding，110 tests passed
 
 ## in_progress
 - none
@@ -28,7 +29,9 @@ last_verified_at: 2026-12-12T22:36:06+08:00
 - 官方 `python:*-slim` 镜像不含 pytest，沙箱使用 `docker/sandbox.Dockerfile` 构建的 `review-runtime-sandbox:py312`。CI sandbox job 在 push/PR 构建并做真实容器 smoke，master/main push 时发布 `ghcr.io/lumikk3/review-runtime-sandbox:py312` 与 SHA 标签；其他机器可拉取镜像并设置 REVIEW_DOCKER_IMAGE，不再必须本地重建。
 - GHCR 发布依赖仓库 Actions 默认工作流权限为 read-write；该仓库原为 read，导致 `GITHUB_TOKEN` 在 manifest 写入阶段返回 `denied`（镜像层可上传但包无法创建）。改为 write 后重跑 run #12 attempt 2 成功，匿名 tags/list 返回 `py312` 与 `sha-c7bab04…`，`py312` manifest 为 200。该设置是仓库级全局项，若回退为 read，发布步骤会再次失败。
 - 真实模型（mimo-v2.6-flash）共跑五轮、单一样例，不构成质量结论：注入约束前 `stuck`（0 finding，5 步）；注入 schema/流程约束后 `completed`（1 finding，5 步，12983 tokens，`fetch_original` 误传 hunk_id）；修正 ref_id 语义后 `completed`（1 finding + 1 自证 verdict，3 步，6834 tokens）；指令对齐工具集并禁止自证后 `completed`（1 finding、`verdicts` 为空，4 步，8941 tokens，提前调用 `dedupe_findings` 得到一次 `NOT_FOUND`）；补时序约束后 `completed`（1 finding、`verdicts` 为空，3 步，6647 tokens，**工具错误 0 次**）。样例五组指标仍全部来自回放，未用真实运行替换或伪造。
-- 选项 1 已按 B→C→D→Dprime 使用真实模型和独立数据目录完成：四组均 `completed`；B/C 分别用 3/5 步、6870/13486 tokens，各保留 1 条命中标签的 finding 且工具错误为 0；D/Dprime 分别用 15/11 步、21868/15258 tokens，工具错误为 4/2，审查者写入的 2/1 条 finding 均被 Verifier 判为 `refuted`，终态 finding 为 0。对比只代表单条合成样例的单次运行，产物在 reports/real_model_group_comparison.{json,md}，不计算不适用的真实美元成本。
+- 选项 1 的早期四组真实运行（修复前）曾出现 D/Dprime 终态 0 finding：审查者写入的 finding 被 Verifier 全部 `refuted`。根因是运行时缺陷而非模型能力，已在 fix1 修复，旧结论作废，见下一条。
+- fix1 后五组同批真实运行（mimo-v2.6-flash，`minimal.diff`，独立数据目录）全部 `completed`：A 3 步/7032 tokens、B 4 步/9740、C 6 步/15678、D 12 步/16517、Dprime 11 步/16755；五组各保留 1 条命中 `app/db.py:4 security` 的 finding，recall 均为 1.00；D 有 2 条 `confirmed` verdict 并合并为 1 条 finding，Dprime 为 1 条；工具错误 B 1 次（`PARSE_ERROR` 报告修复）、Dprime 1 次（`NOT_FOUND`），均在同次运行内恢复。产物在 reports/real_five_group_comparison.{json,md}（不入库）。单条样例不代表组间差异或真实 PR 质量。
+- 真实数据集仍是最大缺口：规划书要求 50 个真实 PR + 30 个注入缺陷，且明确标注须由使用者提供、agent 不得抓取或编造。当前 12 条为分层合成样例，五组 60 条指标全部来自静态回放，不能作为真实效果或简历指标。
 - CI 已在 lumikk3/review-runtime 真实触发：run #1（commit 6940c19）与 run #2（commit 82d309d）均 Success，总时长 27s / 28s，test 矩阵 3.11/3.12 两个 job 全部通过，smoke job 23s，产出 1 个 artifact。仓库已由私有改为公开，匿名访问 https://github.com/lumikk3/review-runtime 返回 200 且显示 Public；本机对 api.github.com 存在匿名 403 限流，运行状态改用页面读取。
 
 ## assumptions
@@ -43,6 +46,9 @@ last_verified_at: 2026-12-12T22:36:06+08:00
 - run_id 使用 review-<sha256(diff)[:16]>，非 A 组追加小写 group 后缀以隔离 trace；同一 trace 的终态再次运行直接返回已有结果，不重复调用 LLM。
 - needs_human 用于工具暂停与冲突报告；工具暂停时 RunState.stop_reason 保持空，再次调用 run_review 表示 CLI 已确认，只放行检查点中等待的那一个工具调用。
 - D/Dprime 由 orchestrator 解析 diff，三视角通过 asyncio.gather + Semaphore(3) 并行；D 的 Verifier 仅接收 Finding、原始 diff 和 verifier.md，Dprime 仅额外接收对应审查者 thought。真实 API 客户端的独立 Verifier 模型读取 LLM_MODEL_VERIFIER，磁盘缓存包装不会绕过该选择。
+- verify_finding 的判定是确定性的：code_exists 表示 finding 行号落在原始 diff 的新增行内；trigger_valid 还要求 evidence 至少引用该行一个长度≥4 的标识符且 trigger 非空；fix_safe 要求 suggestion 非空。不再用整段 evidence 做子串相等匹配，避免解释性证据被误判为 refuted。
+- emit_finding 的 author_role 与 step 由运行时按调用角色（RunState.actor_role）和当前步数填写，模型传入值被忽略；category/severity 在 JSON Schema 中直接暴露枚举，避免模型自造取值。保留两个可选字段只为兼容旧 trace 回放。
+- 多角色入口的 orchestrator 指令要求先且只调用一次 parse_diff，不直接输出报告；审查者 goal 附带 available_checkers，为空时不调用 run_static_check。run_static_check 同时兼容 ruff 0.17 的 location.row 与旧版 row 字段。
 - 汇总层使用确定性 IoU/rule_id 去重；冲突保留双方证据并标 needs_human，refuted finding 丢弃，低置信度 finding 降为 nit。
 - build_report 在当前工作目录写 reports/<run_id>.json 与 .md；CLI review 另写 reports/review.json 与 review.md 别名，evals/... 相对路径在当前目录不存在时回退到包内。
 - faults.csv 的 expected/actual 是确定性故障行为验收，不是真实 PR 评审指标；本阶段未生成或伪造真实 PR 指标。
@@ -62,6 +68,6 @@ last_verified_at: 2026-12-12T22:36:06+08:00
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
-- 选项 1–5 已全部完成、独立提交并推送到 origin/master；本地与远端同步于推送点，GHCR 镜像已由 CI 发布。
-- 无待办事项；后续如需变更，继续按「一个补丁一次提交」推进。
+- 代码交付与多角色质量复验已完成；fix1 尚未推送，按「一个补丁一次提交」保留在本地。
+- 剩余唯一实验缺口是真实数据集：需使用者提供 50 个真实 PR + 30 个注入缺陷的 diff 与人工标注，再跑五组成对实验、九项指标与 B vs A、C vs B、D vs B/C、D vs Dprime 的论证。规划书明确禁止 agent 抓取或编造标注，项目只负责加载、校验与计算。
 - 真实模型运行需要本机 review_runtime.local.env 提供 LLM_API_KEY；该文件与运行产物均不入库。

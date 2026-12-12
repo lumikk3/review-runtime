@@ -97,6 +97,7 @@ async def dispatch(role: str, name: str, args: dict, state: RunState,
             f"角色 {role!r} 无权调用工具 {name!r}",
             "只调用当前角色允许的工具",
         )
+    state.actor_role = role
     try:
         params = spec.params(**args)
     except ValidationError as exc:

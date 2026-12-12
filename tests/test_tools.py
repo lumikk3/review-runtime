@@ -26,8 +26,6 @@ def finding_args(**overrides):
         "trigger": "untrusted uid reaches SQL",
         "suggestion": "use a parameterized query",
         "confidence": 0.98,
-        "author_role": "security_auditor",
-        "step": 1,
     }
     args.update(overrides)
     return args
@@ -215,6 +213,42 @@ async def test_verify_refutes_line_drift_from_original_diff(tmp_path) -> None:
     verdict = json.loads(verified.content)
     assert verdict["code_exists"] is False
     assert verdict["status"] == "refuted"
+
+
+async def test_verify_accepts_explanatory_evidence_and_ignores_spoofed_role(
+    tmp_path,
+) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    await dispatch(
+        "orchestrator", "parse_diff",
+        {"diff": FIXTURE.read_text(encoding="utf-8")}, state, board, store,
+    )
+    args = finding_args(
+        evidence='第 4 行把参数化查询改成了 f-string，db.query 直接内插 uid',
+        author_role="Security Auditor",
+        step=99,
+    )
+    emitted = await dispatch("security_auditor", "emit_finding", args,
+                             state, board, store)
+    finding = board.findings[0]
+    assert finding.author_role == "security_auditor"
+    assert finding.step == state.step
+
+    verified = await dispatch("verifier", "verify_finding",
+                              {"finding_id": finding.id}, state, board, store)
+    verdict = json.loads(verified.content)
+    assert verdict["code_exists"] is True
+    assert verdict["status"] == "confirmed"
+
+    board.findings.append(finding.model_copy(update={
+        "id": "prose-only",
+        "evidence": "这里存在注入风险，建议修复",
+    }))
+    prose = await dispatch("verifier", "verify_finding", {"finding_id": "prose-only"},
+                           state, board, store)
+    prose_verdict = json.loads(prose.content)
+    assert prose_verdict["code_exists"] is True
+    assert prose_verdict["status"] == "downgraded"
 
 
 async def test_post_review_comment_defaults_to_preview(tmp_path) -> None:

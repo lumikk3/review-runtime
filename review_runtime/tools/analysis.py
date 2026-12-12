@@ -101,9 +101,10 @@ async def run_static_check(hunk_id: str, checkers: list[str], state: RunState,
             raw_issues = output if checker == "ruff" else output.get("results", [])
             for issue in raw_issues:
                 if checker == "ruff":
-                    rule_id = issue["code"]
-                    local_line = issue["row"]
-                    message = issue["message"]
+                    rule_id = issue.get("code") or "ruff-parse-error"
+                    location = issue.get("location") or {}
+                    local_line = location.get("row") or issue.get("row") or 1
+                    message = issue.get("message", "")
                 else:
                     rule_id = issue["test_id"]
                     local_line = issue["line_number"]

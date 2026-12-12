@@ -72,20 +72,30 @@ runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.
 
 **样例输出显式标注「样例数据，非真实评测结果」。这些数值只能证明跑批和计算链路可运行，不能作为真实模型效果或简历指标。**
 
-### 真实模型四组单次对比（2026-12-12）
+### 真实模型五组同批运行（2026-12-12 复验）
 
-已用 `mimo-v2.6-flash` 对同一 `minimal.diff` 依次运行 B/C/D/Dprime；每组使用独立数据目录，避免跨 run 的幂等缓存跳过工具副作用。四组均为 `completed`：
+已用 `mimo-v2.6-flash` 对同一 `minimal.diff` 按 A/B/C/D/Dprime 顺序各运行一次；每组使用独立数据目录，避免跨 run 的幂等缓存跳过工具副作用。五组均为 `completed`：
 
-| group | steps | tokens | 最终 findings | 工具错误 | recall |
-|---|---:|---:|---:|---:|---:|
-| B | 3 | 6870 | 1 | 0 | 1.00 |
-| C | 5 | 13486 | 1 | 0 | 1.00 |
-| D | 15 | 21868 | 0 | 4 | 0.00 |
-| Dprime | 11 | 15258 | 0 | 2 | 0.00 |
+| group | steps | tokens | 最终 findings | confirmed verdict | 工具错误 | recall |
+|---|---:|---:|---:|---:|---:|---:|
+| A | 3 | 7032 | 1 | 0 | 0 | 1.00 |
+| B | 4 | 9740 | 1 | 0 | 1 | 1.00 |
+| C | 6 | 15678 | 1 | 0 | 0 | 1.00 |
+| D | 12 | 16517 | 1 | 2 | 0 | 1.00 |
+| Dprime | 11 | 16755 | 1 | 1 | 1 | 1.00 |
 
-D 的审查者实际写入 2 条 finding，Dprime 写入 1 条，但均被 Verifier 判为 `refuted`，因此终态 finding 为 0；这与 B/C 的直接报告路径形成了可审计差异。详细请求、工具错误和 verdict 保留在各组 JSONL trace，汇总产物为 `reports/real_model_group_comparison.json` 与 `.md`（运行产物不入库）。
+D 的两名审查者分别提交了同一定位、不同 author_role 的 finding，Verifier 两条均给出 `code_exists=true`，汇总层按 IoU 与类别合并为 1 条；Dprime 同理为 1 条。B 的 1 次工具错误是报告 JSON 校验失败后的 `PARSE_ERROR` 修复，Dprime 的 1 次是 `NOT_FOUND`，均在同一次运行内恢复，不影响终态。逐条 trace 保留完整请求与工具结果，汇总产物为 `reports/real_five_group_comparison.json` 与 `.md`（运行产物不入库）。
 
-**这是真实模型在单条合成样例上的单次运行，不是真实 PR 质量结论或统计基准。** 未计算真实美元成本，因为项目既有的 `gpt-4o-mini` 单价假设不适用于本次模型。
+**这仍是真实模型在单条合成样例上的单次运行，不是真实 PR 质量结论或统计基准。** 五个组各只有 1 个样本，不能用于证明组间差异；差异论证依赖后续真实数据集的多案例成对运行。
+
+### 多角色链路的两处真实缺陷修复
+
+初次真实运行中 D/Dprime 的 finding 全部被 Verifier 判为 `refuted`，排查后确认是运行时缺陷，不是模型能力问题：
+
+- `verify_finding` 原先用整段 `evidence` 在代码行中做子串匹配。模型写的是解释性证据，几乎不可能逐字等于代码，导致正确 finding 必然被 refute。现改为：`code_exists` 只判断 finding 行号是否落在原始 diff 的新增行内；`trigger_valid` 额外要求 evidence 引用了该行至少一个标识符；`fix_safe` 要求 suggestion 非空。判定仍完全确定性，不调用模型。
+- `emit_finding` 的 schema 把 `category`/`severity` 暴露成自由字符串，模型因此传入 `high`、`sql_injection` 等非法值得到 `INVALID_ARG`。现在 schema 直接给出枚举；`author_role` 与 `step` 由运行时按调用角色和当前步数填写，模型传入值被忽略，既杜绝伪造角色，也兼容旧 trace 回放。
+- 多角色入口的 orchestrator 原先只有一句「先解析 diff」，模型会直接输出文本不调工具。现在明确要求先调用一次 `parse_diff`；审查者 goal 中新增 `available_checkers`，为空时不再反复调用未安装的 ruff/bandit。
+- `run_static_check` 兼容 ruff 0.17 的 `location.row` 输出结构；此前新版 ruff 会直接抛 `KeyError`。
 
 ## 数据集
 

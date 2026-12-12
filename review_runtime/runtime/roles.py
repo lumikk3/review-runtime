@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import shutil
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -131,17 +132,23 @@ def _message(role: str, content: str, kind: str, step: int = 0) -> Message:
     )
 
 
+def available_checkers() -> list[str]:
+    return [name for name in ("ruff", "bandit") if shutil.which(name)]
+
+
 def reviewer_messages(role: str, diff: str) -> list[Message]:
     prompt = _prompt(role)
-    task = (
-        "解析 unified diff，为多角色评审准备共享 hunk"
-        if role == "orchestrator"
-        else "审查 unified diff，并通过允许的工具提交有证据的 finding"
-    )
-    goal = json.dumps({
-        "task": task,
-        "diff": diff,
-    }, ensure_ascii=False, sort_keys=True)
+    if role == "orchestrator":
+        task = (
+            "多角色评审第一步：调用 parse_diff 提交 unified diff，让共享黑板获得 hunk。"
+            "不要直接输出报告或解释文字；成功调用一次 parse_diff 后即结束本轮。"
+        )
+    else:
+        task = "审查 unified diff，并通过允许的工具提交有证据的 finding"
+    payload = {"task": task, "diff": diff}
+    if role != "orchestrator":
+        payload["available_checkers"] = available_checkers()
+    goal = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return [
         _message("system", prompt, "instruction"),
         _message("user", goal, "goal"),
@@ -205,6 +212,7 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
         phase="PLAN",
         max_steps=spec.max_steps,
         token_budget=parent.token_budget,
+        actor_role=role,
     )
     for step in range(1, spec.max_steps + 1):
         state.step = step

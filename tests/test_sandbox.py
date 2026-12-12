@@ -22,8 +22,6 @@ def finding_args() -> dict:
         "trigger": "untrusted uid reaches SQL",
         "suggestion": "use a parameterized query",
         "confidence": 0.98,
-        "author_role": "security_auditor",
-        "step": 1,
     }
 
 

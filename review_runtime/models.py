@@ -98,6 +98,7 @@ class RunState:
     recent_actions: list[str] = field(default_factory=list)
     consecutive_failures: int = 0
     stop_reason: str | None = None
+    actor_role: str = "orchestrator"
 
 
 @dataclass
