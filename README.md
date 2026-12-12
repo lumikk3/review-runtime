@@ -1,5 +1,7 @@
 # review-runtime
 
+[![ci](https://github.com/lumikk3/review-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/lumikk3/review-runtime/actions/workflows/ci.yml)
+
 一个以 unified diff 为输入的轻量代码评审 Agent Runtime。技术主体是上下文预算、工具分发、循环控制、错误恢复和角色隔离；代码评审是这些机制的承载场景。
 
 ## 架构
