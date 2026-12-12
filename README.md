@@ -174,6 +174,21 @@ skills/code-review-runtime/
 - 安装：把 `skills/code-review-runtime/` 整个目录复制到技能目录（例如 `~/.trae-cn/skills/` 或项目内 `.trae/skills/`）。
 - 验证：`tests/test_skill.py` 会检查 frontmatter、`--help` 转交，并在临时目录真实跑一次样例回放，断言 `reports/review.json`、`review.md` 与 `--data-dir` 下的 trace 目录都存在。
 
+## 可选补丁：A2A 消息格式（Phase 5.4）
+
+`review_runtime/a2a.py` 提供 Agent2Agent 的消息编解码与一次 `message/send` 处理，不含 HTTP 传输、流式推送和 `tasks/get`：
+
+```bash
+python -m review_runtime.a2a --card
+python -m review_runtime.a2a --request request.json --data-dir ./.review_data
+```
+
+- **AgentCard**：`name`、`protocolVersion: 0.3.0`、`preferredTransport: JSONRPC`、`capabilities`（streaming / pushNotifications 均为 false）、默认输入输出模式，以及 `code-review` 技能（tags、examples、inputModes、outputModes）。
+- **输入 Message**：`kind: "message"`、`role: "user"`、非空 `messageId`、非空 `parts`。diff 可以放在 `{"kind":"data","data":{"diff":"...","group":"A"}}`，也可以直接放在 `{"kind":"text","text":"..."}`；`group` 也可来自 `message.metadata.group`，缺省 `A`，非法 group 直接返回 JSON-RPC `-32602`。
+- **输出 Task**：`id = task-<sha256(messageId:group:diff)[:16]>`，`contextId` 缺省同 `id`，`status.state` 映射为 `completed` / `input-required`（`needs_human`）/ `failed`，`history` 保留请求与状态两条消息。
+- **Artifacts**：`review-report.json`（`kind: "data"` 的完整 ReviewReport）与 `review-summary.md`（`kind: "text"` 的 Markdown 报告），与 CLI 使用同一渲染函数。
+- **失败语义**：消息结构错误抛 `A2AError(-32602)`；评审过程中的异常（缺少回放 trace、diff 无法解析等）不抛出，而是返回 `state=failed` 的 Task 并在状态消息中说明原因。
+
 ## 设计取舍
 
 - **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。

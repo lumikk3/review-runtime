@@ -85,7 +85,7 @@ def resolve_conflicts(findings: list[Finding],
     return resolved, conflicts
 
 
-def _markdown(report: ReviewReport) -> str:
+def render_markdown(report: ReviewReport) -> str:
     lines = [
         f"# 代码评审报告 {report.run_id}",
         "",
@@ -149,5 +149,7 @@ def build_report(state: RunState, board: Blackboard,
         json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    (output / f"{report.run_id}.md").write_text(_markdown(report), encoding="utf-8")
+    (output / f"{report.run_id}.md").write_text(
+        render_markdown(report), encoding="utf-8"
+    )
     return report
