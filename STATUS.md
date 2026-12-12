@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T18:55:00+08:00
+last_verified_at: 2026-12-12T19:12:00+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -21,7 +21,7 @@ last_verified_at: 2026-12-12T18:55:00+08:00
 
 ## known_issues
 - 本机 docker.io 不可达（`registry-1.docker.io` 连接超时），官方镜像无法拉取；沙箱镜像 `review-runtime-sandbox:py312` 由本地已有的 `python:3.12-slim` 加 pytest 构建，换机器时需按 `docker/sandbox.Dockerfile` 重新构建。官方 `python:*-slim` 镜像不含 pytest，直接使用会返回 `NOT_FOUND` 并提示。
-- CI 已在私有仓库 lumikk3/review-runtime 真实触发：run #1（commit 6940c19，master）Status Success，总时长 27s，test 矩阵 3.11/3.12 两个 job 全部通过，smoke job 23s，产出 1 个 artifact。该仓库为私有，运行状态通过浏览器中已登录的 GitHub 会话读取；未使用 PAT 或 API 令牌。
+- CI 已在 lumikk3/review-runtime 真实触发：run #1（commit 6940c19）与 run #2（commit 82d309d）均 Success，总时长 27s / 28s，test 矩阵 3.11/3.12 两个 job 全部通过，smoke job 23s，产出 1 个 artifact。仓库已由私有改为公开，匿名访问 https://github.com/lumikk3/review-runtime 返回 200 且显示 Public；本机对 api.github.com 存在匿名 403 限流，运行状态改用页面读取。
 
 ## assumptions
 - 自动客户端选择工厂命名为 create_client；LLM_API_KEY 为空或仅空白时使用 ReplayClient；内置 sample 与 minimal.diff 的 A/D 组 run_id 有包内回放，其他 run_id 需要已有 JSONL trace。
@@ -48,7 +48,7 @@ last_verified_at: 2026-12-12T18:55:00+08:00
 - SKILLS 化只提供技能清单与参数转交脚本，SKILL.md 的 frontmatter name 固定为 code-review-runtime；脚本通过 parents[3] 定位仓库根目录，因此技能目录必须与仓库保持 `skills/<name>/scripts/` 的相对结构，复制到外部技能目录时需保留该结构或已安装 review_runtime 包。
 - A2A 只做消息格式与一次 message/send：Task id 为 sha256(messageId:group:diff)[:16]，status.state 由 stop_reason 映射（completed / needs_human→input-required / 其余→failed），评审异常收敛为 failed Task；不含 HTTP 传输、流式、tasks/get，参数错误用 JSON-RPC -32602。为复用报告渲染，report 模块的 `_markdown` 改名为公开的 `render_markdown`，行为不变。
 - CI 工作流在 LLM_API_KEY 为空下只跑回放，不产生真实模型调用与指标；smoke job 的断言逻辑（九个 float 指标）已在本地用同一脚本对五组样例 trace 验证通过，tests/test_ci_workflow.py 守护工作流结构与 fixture 路径。
-- 远端为 https://github.com/lumikk3/review-runtime.git（私有），推送分支为 master；CI 触发条件为 master/main 的 push 与 pull_request。凭据由本机 Git Credential Manager 提供，仓库与令牌均未写入仓库文件，也未在命令中回显。
+- 远端为 https://github.com/lumikk3/review-runtime.git（公开），推送分支为 master；CI 触发条件为 master/main 的 push 与 pull_request。凭据由本机 Git Credential Manager 提供，仓库与令牌均未写入仓库文件，也未在命令中回显。
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
