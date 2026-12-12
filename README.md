@@ -167,13 +167,17 @@ review-runtime-sandbox:py312 python -m pytest -q -p no:cacheprovider <file>
 
 ## 可选补丁：MCP 化（Phase 5.2）
 
-`review_runtime/mcp_server.py` 把同一份工具注册表以 MCP stdio 服务暴露，供外部 Agent 直接调用评审工具。实现只用标准库（JSON-RPC 2.0 + 换行分帧），未新增依赖，也不需要 `mcp` / `fastapi` 包。
+`review_runtime/mcp_server.py` 把同一份工具注册表以 MCP stdio 或 HTTP/SSE 服务暴露，供外部 Agent 直接调用评审工具。实现只用标准库，未新增依赖，也不需要 `mcp` / `fastapi` 包。
 
 ```bash
+# stdio：JSON-RPC 2.0 换行分帧
 python -m review_runtime.mcp_server --role orchestrator --data-dir ./.review_data
+
+# HTTP/SSE：默认仅监听回环地址 127.0.0.1:8000
+python -m review_runtime.mcp_server --transport sse --role orchestrator --data-dir ./.review_data
 ```
 
-客户端配置示例：
+stdio 客户端配置示例：
 
 ```json
 {
@@ -188,9 +192,10 @@ python -m review_runtime.mcp_server --role orchestrator --data-dir ./.review_dat
 ```
 
 - **角色映射**：服务进程固定一个角色（`--role`，默认 `orchestrator`）。`tools/list` 只返回该角色在 `ToolSpec.allowed_roles` 中可见的工具；`tools/call` 仍走 `dispatch`，权限、参数校验、幂等键、10s 工具超时与结构化错误码完全复用，不在 MCP 层重复实现。
-- **写操作门禁**：`run_tests` 与 `post_review_comment` 默认不出现在 `tools/list`，也不可调用；只有显式加 `--allow-write` 才开放，对应循环里 `NEEDS_HUMAN` 的人工确认。
-- **会话状态**：一个进程持有一个 `RunState` + `Blackboard` + `ContentStore`，因此 `parse_diff` 写入的 hunk 与 finding 能被后续 `list_hunks`、`verify_finding` 看到；幂等键落在 `mcp-content.sqlite3`。
-- **协议子集**：已实现 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`；返回 JSON-RPC 标准错误码 `-32700` / `-32600` / `-32601` / `-32602` / `-32603`。未实现 resources、prompts、sampling、logging 与 HTTP/SSE 传输。
+- **写操作门禁**：`run_tests` 与 `post_review_comment` 默认不出现在 `tools/list`，也不可调用；只有显式加 `--allow-write` 才开放，对应循环里 `NEEDS_HUMAN` 的人工确认。该门禁对 stdio 与 HTTP/SSE 一致。
+- **会话状态**：stdio 会话随进程存活；HTTP/SSE 为每个连接分配独立 `session_id`、`RunState`、`Blackboard` 与 ContentStore，避免不同客户端互相读取黑板。`parse_diff` 写入的 hunk 与 finding 能被同一会话后续的 `list_hunks`、`verify_finding` 看到；HTTP 会话的幂等键分别落在 `sessions/<session_id>/mcp-content.sqlite3`。
+- **HTTP/SSE 流程**：客户端 `GET /sse`，从 `endpoint` 事件取得 `/messages/?session_id=...`；随后向该地址 `POST` JSON-RPC 消息，POST 返回 `202`，实际响应通过 SSE 的 `message` 事件送达。未知会话返回 `404`， malformed JSON 返回 `-32700`；默认仅绑定回环地址，不代表已提供远端部署所需的认证或 TLS。
+- **协议子集**：已实现 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`；返回 JSON-RPC 标准错误码 `-32700` / `-32600` / `-32601` / `-32602` / `-32603`。HTTP/SSE 是 2024-11-05 风格的 `GET /sse` + `POST /messages`，未实现 Streamable HTTP、resources、prompts、sampling 与 logging。
 - 它只暴露工具层，不包含 PLAN→ACT→OBSERVE 循环与报告聚合；完整评审仍用 CLI 或 runner。
 
 ## 可选补丁：SKILLS 化（Phase 5.3）

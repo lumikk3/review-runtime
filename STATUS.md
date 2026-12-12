@@ -1,7 +1,7 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T22:05:46+08:00
+last_verified_at: 2026-12-12T22:12:20+08:00
 
 ## completed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
@@ -18,6 +18,7 @@ last_verified_at: 2026-12-12T22:05:46+08:00
 - option1: 真实模型 B/C/D/Dprime 四组隔离运行与对比；修复解析恢复消息协议，102 tests passed
 - option2: 内置数据集扩充至 12 条分层合成样例（9 正例 + 3 负例），五组 60 条离线 trace 与 metrics CLI 验证通过，104 tests passed
 - option3: CI 新增沙箱镜像构建、真实容器 smoke 与 GHCR 发布；本地同命令构建及容器 smoke 通过，105 tests passed
+- option4: MCP 新增标准库 HTTP/SSE 传输与客户端会话隔离，真实 HTTP/SSE 端到端验证通过，106 tests passed
 
 ## in_progress
 - none
@@ -49,7 +50,7 @@ last_verified_at: 2026-12-12T22:05:46+08:00
 - 七类指标展开为九个 float key；命中要求 file+category+闭区间 IoU>0.50，P95 使用 nearest-rank，零分母为 0.0。成本按 gpt-4o-mini 输入 $0.15/M、输出 $0.60/M 的显式假设计算。
 - compute_metrics 只读 TraceEvent 与 labels；CLI 从同一 JSONL 最后 checkpoint 动态附加 findings、verdicts、stop_reason 和上下文峰值，不修改 TraceEvent/Config 契约，也不从报告文本算指标。
 - MCP 服务是工具层适配器：一个进程固定一个 --role（默认 orchestrator），tools/list 只返回该角色可见工具，tools/call 复用 dispatch 的权限/校验/幂等/超时；run_tests 与 post_review_comment 仅在 --allow-write 下暴露，等价于循环中的 NEEDS_HUMAN 确认。
-- MCP 只实现 initialize、notifications/initialized、ping、tools/list、tools/call 与 JSON-RPC 标准错误码；不实现 resources、prompts、sampling、logging 和 HTTP/SSE 传输。会话状态（RunState/Blackboard/ContentStore）随进程存活，幂等键写入 data_dir/mcp-content.sqlite3。
+- MCP 实现 initialize、notifications/initialized、ping、tools/list、tools/call 与 JSON-RPC 标准错误码，支持 stdio 和 2024-11-05 风格 HTTP/SSE（GET /sse + POST /messages），未实现 Streamable HTTP、resources、prompts、sampling、logging。stdio 会话随进程存活；HTTP/SSE 每个连接有独立 session_id 与 RunState/Blackboard/ContentStore，数据位于 data_dir/sessions/<session_id>/，默认仅绑定 127.0.0.1，不自带远端认证或 TLS。
 - SKILLS 化只提供技能清单与参数转交脚本，SKILL.md 的 frontmatter name 固定为 code-review-runtime；脚本通过 parents[3] 定位仓库根目录，因此技能目录必须与仓库保持 `skills/<name>/scripts/` 的相对结构，复制到外部技能目录时需保留该结构或已安装 review_runtime 包。
 - A2A 只做消息格式与一次 message/send：Task id 为 sha256(messageId:group:diff)[:16]，status.state 由 stop_reason 映射（completed / needs_human→input-required / 其余→failed），评审异常收敛为 failed Task；不含 HTTP 传输、流式、tasks/get，参数错误用 JSON-RPC -32602。为复用报告渲染，report 模块的 `_markdown` 改名为公开的 `render_markdown`，行为不变。
 - CI 工作流在 LLM_API_KEY 为空下只跑回放与沙箱 smoke，不产生真实模型调用与指标；test 矩阵运行全量测试，sandbox job 构建镜像并做真实容器 smoke，smoke job 的断言逻辑（九个 float 指标）已在本地用同一脚本对五组样例 trace 验证通过，tests/test_ci_workflow.py 守护工作流结构、镜像发布门禁与 fixture 路径。
@@ -59,7 +60,6 @@ last_verified_at: 2026-12-12T22:05:46+08:00
 - 沙箱默认镜像为 review-runtime-sandbox:py312（python:3.12-slim + pytest 9.2.0），可用 REVIEW_DOCKER_IMAGE 覆盖；镜像缺 pytest 时返回 NOT_FOUND 而不是把导入错误当成测试失败。已实测：通过/失败用例的 passed 与退出码正确，容器内无外网、/sandbox 只读，generate_test 草稿经 ref_id 在容器内按预期失败。
 
 ## next_step
-- 用户已确认按顺序执行选项 1–5，仍按「一个补丁一次提交」推进；选项 1–3 已完成，下一项为选项 4：
-  4. 改用官方 mcp SDK，或为 MCP 增加 HTTP/SSE 传输。
+- 用户已确认按顺序执行选项 1–5，仍按「一个补丁一次提交」推进；选项 1–4 已完成，下一项为选项 5：
   5. 为 A2A 增加 tasks/get 与流式状态，补齐当前只做一次 message/send 的缺口。
 - 真实模型运行需要本机 review_runtime.local.env 提供 LLM_API_KEY；该文件与运行产物均不入库。

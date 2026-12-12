@@ -1,11 +1,14 @@
+import http.client
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from review_runtime.mcp_server import (
     PROTOCOL_VERSION,
     build_session,
+    create_http_server,
     handle_message,
     visible_tools,
 )
@@ -159,3 +162,111 @@ def test_stdio_server_end_to_end(tmp_path) -> None:
         "PERMISSION_DENIED"
     )
     assert by_id[4]["error"]["code"] == -32601
+
+
+def _read_sse_event(response):
+    event = None
+    data = []
+    while True:
+        raw = response.readline()
+        if not raw:
+            raise AssertionError("SSE 流在完整事件前关闭")
+        line = raw.decode("utf-8").rstrip("\r\n")
+        if not line:
+            if event is not None:
+                return event, "\n".join(data)
+            continue
+        if line.startswith("event: "):
+            event = line[7:]
+        elif line.startswith("data: "):
+            data.append(line[6:])
+
+
+def _open_sse(port):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    connection.request("GET", "/sse", headers={"Accept": "text/event-stream"})
+    response = connection.getresponse()
+    assert response.status == 200
+    assert response.getheader("Content-Type") == "text/event-stream"
+    event, endpoint = _read_sse_event(response)
+    assert event == "endpoint"
+    assert endpoint.startswith("/messages/?session_id=")
+    return connection, response, endpoint
+
+
+def _post_http(port, endpoint, payload):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    body = payload if isinstance(payload, str) else json.dumps(payload)
+    connection.request(
+        "POST", endpoint, body=body, headers={"Content-Type": "application/json"}
+    )
+    response = connection.getresponse()
+    response_body = response.read()
+    status = response.status
+    connection.close()
+    return status, response_body
+
+
+def test_http_sse_server_end_to_end_and_isolates_sessions(tmp_path) -> None:
+    server = create_http_server("127.0.0.1", 0, "orchestrator", False, tmp_path)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    stream = other_stream = None
+    try:
+        stream, response, endpoint = _open_sse(server.server_port)
+        status, _ = _post_http(server.server_port, endpoint, {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2024-11-05"},
+        })
+        assert status == 202
+        event, data = _read_sse_event(response)
+        initialized = json.loads(data)
+        assert event == "message"
+        assert initialized["id"] == 1
+        assert initialized["result"]["protocolVersion"] == "2024-11-05"
+
+        assert _post_http(server.server_port, endpoint, {
+            "jsonrpc": "2.0", "method": "notifications/initialized",
+        })[0] == 202
+        assert _post_http(server.server_port, endpoint, {
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "parse_diff", "arguments": {
+                "diff": FIXTURE.read_text(encoding="utf-8"),
+            }},
+        })[0] == 202
+        assert json.loads(_read_sse_event(response)[1])["id"] == 2
+
+        assert _post_http(server.server_port, endpoint, {
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "list_hunks", "arguments": {}},
+        })[0] == 202
+        listed = json.loads(_read_sse_event(response)[1])
+        hunks = json.loads(listed["result"]["content"][0]["text"])
+        assert hunks[0]["hunk_id"] == "h00"
+
+        other_stream, other_response, other_endpoint = _open_sse(server.server_port)
+        assert other_endpoint != endpoint
+        assert _post_http(server.server_port, other_endpoint, {
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "list_hunks", "arguments": {}},
+        })[0] == 202
+        other_listed = json.loads(_read_sse_event(other_response)[1])
+        assert json.loads(other_listed["result"]["content"][0]["text"]) == []
+
+        status, body = _post_http(
+            server.server_port, "/messages/?session_id=missing",
+            {"jsonrpc": "2.0", "id": 5, "method": "ping"},
+        )
+        assert status == 404
+        status, body = _post_http(server.server_port, endpoint, "not-json")
+        assert status == 400
+        assert json.loads(body)["error"]["code"] == -32700
+    finally:
+        if stream is not None:
+            stream.close()
+        if other_stream is not None:
+            other_stream.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
