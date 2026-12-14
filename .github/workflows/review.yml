@@ -1,0 +1,103 @@
+name: review
+
+# 在 PR 上自动跑一次评审，并把 major 及以上的问题发成 PR 评论。
+# - 没有 LLM_API_KEY 时直接跳过，不制造噪音。
+# - 只在同仓库分支的 PR 上运行：fork PR 拿到的是只读 token，无法发评论。
+# - 大 PR 跳过：diff 过大时评审质量下降且成本失控。
+# - 永远不阻断合并：只发 COMMENT，不设 required check。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安装依赖
+        run: pip install -e .
+
+      - name: 生成 diff
+        run: |
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          git diff "origin/${{ github.base_ref }}...HEAD" > pr.diff
+          LINES=$(git diff --numstat "origin/${{ github.base_ref }}...HEAD" | awk '{a+=$1; d+=$2} END {print a+d+0}')
+          echo "本次改动行数：$LINES"
+          echo "DIFF_LINES=$LINES" >> "$GITHUB_ENV"
+
+      - name: 预检
+        id: preflight
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          MAX_DIFF_LINES: ${{ vars.MAX_DIFF_LINES }}
+        run: |
+          LIMIT="${MAX_DIFF_LINES:-800}"
+          if [ -z "${LLM_API_KEY:-}" ]; then
+            echo "没有配置 LLM_API_KEY，跳过自动评审。"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "${DIFF_LINES:-0}" -eq 0 ]; then
+            echo "diff 为空，跳过。"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "${DIFF_LINES:-0}" -gt "$LIMIT" ]; then
+            echo "diff ${DIFF_LINES} 行，超过阈值 ${LIMIT} 行，跳过自动评审。"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "diff ${DIFF_LINES} 行，开始评审。"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 跑评审
+        if: steps.preflight.outputs.run == 'true'
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL || 'gpt-4o-mini' }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          REVIEW_GROUP: ${{ vars.REVIEW_GROUP || 'B' }}
+          REVIEW_DATA_DIR: ./.review_data
+        run: |
+          python -m review_runtime.cli review --diff pr.diff --group "$REVIEW_GROUP" --dry-run
+
+      - name: 发布 PR 评论
+        if: steps.preflight.outputs.run == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          MIN_SEVERITY: ${{ vars.MIN_SEVERITY || 'major' }}
+        run: |
+          python -m review_runtime.publish \
+            --report reports/review.json \
+            --min-severity "$MIN_SEVERITY" \
+            --max-comments 20
+
+      - name: 上传产物
+        if: always() && steps.preflight.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-report
+          path: |
+            reports/
+            traces/
+          retention-days: 7
+          if-no-files-found: ignore
