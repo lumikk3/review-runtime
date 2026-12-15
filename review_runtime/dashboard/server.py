@@ -14,7 +14,34 @@ from urllib.parse import urlparse
 from .bundle import build_bundle
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_WEB_DIR = PROJECT_ROOT / "docs" / "console"
+PACKAGE_STATIC_DIR = Path(__file__).resolve().parent / "static"
+SOURCE_WEB_DIR = PROJECT_ROOT / "docs" / "console"
+STATIC_ASSET_NAMES = ("index.html", "styles.css", "app.js")
+
+
+def default_web_dir() -> Path:
+    """优先使用随包发布的静态资源，源码运行时回退到 docs/console。"""
+    if (PACKAGE_STATIC_DIR / "index.html").exists():
+        return PACKAGE_STATIC_DIR
+    return SOURCE_WEB_DIR
+
+
+def copy_static_assets(target_dir: str | Path) -> Path:
+    """把控制台 HTML/CSS/JS 复制到导出目录，使 artifact 解压后可直接打开。"""
+    import shutil
+
+    source = default_web_dir()
+    target = Path(target_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    for name in STATIC_ASSET_NAMES:
+        source_file = source / name
+        if not source_file.exists():
+            raise FileNotFoundError(f"控制台静态资源缺失：{source_file}")
+        shutil.copy2(source_file, target / name)
+    return target
+
+
+DEFAULT_WEB_DIR = default_web_dir()
 
 
 class DashboardHandler(SimpleHTTPRequestHandler):
@@ -93,8 +120,12 @@ def main(argv: list[str] | None = None) -> None:
     export_parser = sub.add_parser("export", help="导出静态 bundle")
     export_parser.add_argument("--root", action="append", default=[])
     export_parser.add_argument(
-        "--out", default=str(DEFAULT_WEB_DIR / "bundle.json"),
+        "--out", default=str(Path.cwd() / "review-site" / "bundle.json"),
         help="输出路径（同时生成同名 .js）",
+    )
+    export_parser.add_argument(
+        "--copy-assets", action="store_true",
+        help="同时复制控制台 HTML/CSS/JS 到输出目录，生成可直接打开的静态站点",
     )
 
     args = parser.parse_args(argv)
@@ -105,6 +136,9 @@ def main(argv: list[str] | None = None) -> None:
         out = write_bundle(roots, args.out)
         print(f"已导出：{out}")
         print(f"静态数据：{out.with_suffix('.js')}")
+        if args.copy_assets:
+            site_dir = copy_static_assets(out.parent)
+            print(f"控制台站点：{site_dir / 'index.html'}")
     else:
         serve(
             roots,

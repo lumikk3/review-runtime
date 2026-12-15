@@ -7,7 +7,7 @@ from http.server import ThreadingHTTPServer
 from urllib.request import urlopen
 
 from review_runtime.dashboard.bundle import build_bundle, write_bundle
-from review_runtime.dashboard.server import DashboardHandler
+from review_runtime.dashboard.server import DashboardHandler, main
 
 
 def _write(path, text):
@@ -116,6 +116,20 @@ def test_write_bundle_emits_file_js(tmp_path):
     js = out.with_suffix(".js").read_text(encoding="utf-8")
     assert js.startswith("window.REVIEW_BUNDLE = ")
     assert "review-secret-d" in js
+
+
+def test_export_cli_can_emit_openable_site(tmp_path):
+    root = _make_root(tmp_path)
+    out = tmp_path / "site" / "bundle.json"
+
+    main([
+        "export", "--root", str(root), "--out", str(out), "--copy-assets",
+    ])
+
+    assert (out.parent / "index.html").exists()
+    assert (out.parent / "styles.css").exists()
+    assert (out.parent / "app.js").exists()
+    assert (out.parent / "bundle.js").exists()
 
 
 def test_dashboard_api_health(tmp_path):
