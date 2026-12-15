@@ -31,6 +31,29 @@ def is_duplicate(a: Finding, b: Finding) -> bool:
     ) or bool(a.rule_id and a.rule_id == b.rule_id and a.file == b.file)
 
 
+def _as_conflict_dict(item: object) -> dict:
+    """ReviewReport 要求每个冲突都是字典，这里把模型吐出来的野数据兜住。"""
+    if isinstance(item, dict):
+        entry = dict(item)
+        if not entry.get("finding_id"):
+            entry["finding_id"] = str(
+                entry.get("id") or entry.get("type") or "unknown"
+            )
+        return entry
+    return {"finding_id": str(item)}
+
+
+def _conflict_label(conflict: object) -> str:
+    """冲突条目可能是 dict，也可能是模型直接吐出来的字符串，这里统一取个可读标签。"""
+    if isinstance(conflict, dict):
+        for key in ("finding_id", "id", "type"):
+            value = conflict.get(key)
+            if value:
+                return str(value)
+        return "unknown"
+    return str(conflict)
+
+
 def _conflict(finding: Finding, verdicts: list[Verdict]) -> dict:
     return {
         "finding_id": finding.id,
@@ -113,7 +136,7 @@ def render_markdown(report: ReviewReport) -> str:
     if report.conflicts:
         lines.extend(["## 待人工裁决", ""])
         for conflict in report.conflicts:
-            lines.append(f"- `{conflict['finding_id']}`：needs_human")
+            lines.append(f"- `{_conflict_label(conflict)}`：needs_human")
     lines.extend(["", "## 指标", ""])
     for key, value in sorted(report.metrics.items()):
         lines.append(f"- {key}: {value}")
@@ -123,7 +146,11 @@ def render_markdown(report: ReviewReport) -> str:
 def build_report(state: RunState, board: Blackboard,
                  group: str) -> ReviewReport:
     findings, detected_conflicts = resolve_conflicts(board.findings, board.verdicts)
-    conflicts = list(board.conflicts) or detected_conflicts
+    conflicts = [_as_conflict_dict(item) for item in board.conflicts]
+    for item in detected_conflicts:
+        normalized = _as_conflict_dict(item)
+        if normalized not in conflicts:
+            conflicts.append(normalized)
     intercepted = {
         verdict.finding_id for verdict in board.verdicts
         if verdict.status in {"downgraded", "refuted"}
