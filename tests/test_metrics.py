@@ -92,10 +92,19 @@ def test_compute_metrics_uses_trace_snapshot_and_labels() -> None:
     metrics = compute_metrics(events, [label()])
 
     assert tuple(metrics) == METRIC_KEYS
-    assert all(type(value) is float for value in metrics.values())
+    assert all(
+        value is None or isinstance(value, (int, float))
+        for value in metrics.values()
+    )
     assert metrics["recall"] == 1.0
+    assert metrics["precision"] == 0.5
     assert metrics["false_positive_rate"] == 0.5
     assert metrics["line_accuracy"] == 0.5
+    assert metrics["label_count"] == 1
+    assert metrics["matched_label_count"] == 1
+    assert metrics["finding_count"] == 2
+    assert metrics["valid_finding_count"] == 1
+    assert metrics["false_positive_count"] == 1
     assert metrics["hallucinated_findings"] == 1.0
     assert metrics["context_peak_tokens"] == 400.0
     assert metrics["cumulative_tokens"] == 45.0
@@ -128,15 +137,27 @@ def test_negative_case_and_zero_denominators_are_deterministic() -> None:
         Blackboard(findings=[make_finding()]),
     )
 
-    negative = compute_metrics(events, [])
+    negative = compute_metrics(events, [], is_negative=True)
     empty = compute_metrics([], [])
 
-    assert negative["recall"] == 0.0
+    assert negative["recall"] is None
+    assert negative["negative_case_accuracy"] == 0.0
+    assert negative["precision"] == 0.0
     assert negative["false_positive_rate"] == 1.0
     assert negative["line_accuracy"] == 0.0
+    assert negative["false_positive_count"] == 1
+    assert negative["hallucinated_findings"] is None
     assert tuple(empty) == METRIC_KEYS
-    assert all(value == 0.0 for value in empty.values())
-    assert all(type(value) is float for value in empty.values())
+    assert empty["recall"] is None
+    assert empty["precision"] is None
+    assert empty["line_accuracy"] is None
+    assert empty["negative_case_accuracy"] is None
+    assert empty["false_positive_rate"] == 0.0
+    assert empty["finding_count"] == 0
+    assert all(
+        value is None or value == 0 or value == 0.0
+        for value in empty.values()
+    )
 
 
 def test_builtin_dataset_has_twelve_stratified_cases_with_added_line_labels() -> None:

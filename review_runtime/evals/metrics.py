@@ -25,7 +25,9 @@ INPUT_USD_PER_MILLION = 0.15
 OUTPUT_USD_PER_MILLION = 0.60
 METRIC_KEYS = (
     "recall",
+    "precision",
     "false_positive_rate",
+    "negative_case_accuracy",
     "line_accuracy",
     "hallucinated_findings",
     "context_peak_tokens",
@@ -33,6 +35,12 @@ METRIC_KEYS = (
     "cost_usd",
     "latency_p95_ms",
     "stuck_or_overflow_events",
+    "label_count",
+    "matched_label_count",
+    "finding_count",
+    "valid_finding_count",
+    "line_accurate_count",
+    "false_positive_count",
 )
 DEFAULT_DATASET = Path(__file__).with_name("dataset.yaml")
 SAMPLE_DATASET = Path(__file__).with_name("fixtures") / "sample.yaml"
@@ -174,18 +182,25 @@ def _matches(finding: dict, label: dict) -> bool:
     return _iou(finding, label) > 0.50
 
 
-def compute_metrics(events: list[TraceEvent],
-                    labels: list[dict]) -> dict[str, float]:
+def compute_metrics(
+    events: list[TraceEvent],
+    labels: list[dict],
+    is_negative: bool | None = None,
+) -> dict[str, float | int | None]:
     findings = _snapshot_values(events, "findings")
     verdicts = _snapshot_values(events, "verdicts")
+    label_count = len(labels)
     matched_labels = {
         index for index, label in enumerate(labels)
         if any(_matches(finding, label) for finding in findings)
     }
-    valid_findings = sum(
+    matched_label_count = len(matched_labels)
+    finding_count = len(findings)
+    valid_finding_count = sum(
         any(_matches(finding, label) for label in labels) for finding in findings
     )
-    line_accurate = sum(
+    false_positive_count = finding_count - valid_finding_count
+    line_accurate_count = sum(
         any(
             finding["file"] == label["file"]
             and finding["category"] == label["category"]
@@ -199,6 +214,9 @@ def compute_metrics(events: list[TraceEvent],
         verdict["finding_id"] for verdict in verdicts
         if verdict.get("code_exists") is False
     }
+    has_verification = bool(verdicts) or any(
+        getattr(event, "role", None) == "verifier" for event in events
+    )
     peaks = []
     for event in events:
         if hasattr(event, "context_peak"):
@@ -214,16 +232,33 @@ def compute_metrics(events: list[TraceEvent],
         reason = getattr(event, "stop_reason", None)
         if reason is not None:
             stop_reasons[event.run_id] = reason
-    finding_count = len(findings)
+
+    if is_negative is None:
+        negative_accuracy = None
+    elif is_negative:
+        negative_accuracy = 1.0 if finding_count == 0 else 0.0
+    else:
+        negative_accuracy = None
+
     return {
-        "recall": float(len(matched_labels) / len(labels) if labels else 0.0),
-        "false_positive_rate": float(
-            (finding_count - valid_findings) / finding_count if finding_count else 0.0
+        # 负例没有真实问题标签，recall 不适用；负例表现由 negative_case_accuracy 表达。
+        "recall": (
+            matched_label_count / label_count if label_count else None
         ),
-        "line_accuracy": float(
-            line_accurate / finding_count if finding_count else 0.0
+        "precision": (
+            valid_finding_count / finding_count if finding_count else None
         ),
-        "hallucinated_findings": float(len(hallucinated)),
+        "false_positive_rate": (
+            false_positive_count / finding_count if finding_count else 0.0
+        ),
+        "negative_case_accuracy": negative_accuracy,
+        # 没有输出 finding 时，行号/类别合格率同样不适用，不能记成 0%。
+        "line_accuracy": (
+            line_accurate_count / finding_count if finding_count else None
+        ),
+        "hallucinated_findings": (
+            float(len(hallucinated)) if has_verification else None
+        ),
         "context_peak_tokens": float(max(peaks, default=0.0)),
         "cumulative_tokens": float(input_tokens + output_tokens),
         "cost_usd": float(
@@ -235,6 +270,12 @@ def compute_metrics(events: list[TraceEvent],
             reason in {"stuck", "budget_exceeded"}
             for reason in stop_reasons.values()
         )),
+        "label_count": label_count,
+        "matched_label_count": matched_label_count,
+        "finding_count": finding_count,
+        "valid_finding_count": valid_finding_count,
+        "line_accurate_count": line_accurate_count,
+        "false_positive_count": false_positive_count,
     }
 
 
@@ -295,10 +336,19 @@ def main() -> None:
             "run_id": run_id,
             "case_id": case["case_id"],
             "trace": str(path),
-            "metrics": compute_metrics(events, case["labels"]),
+            "metrics": compute_metrics(
+                events,
+                case["labels"],
+                bool(case.get("is_negative", len(case["labels"]) == 0)),
+            ),
         })
     result = {
         "warning": SAMPLE_WARNING if is_sample else "使用者提供的数据集",
+        "evaluation_mode": (
+            "deterministic_replay" if is_sample else "live_labeled"
+        ),
+        "is_real_model": not is_sample,
+        "metric_schema_version": 2,
         "dataset": str(dataset_path),
         "runs": runs,
     }

@@ -13,7 +13,6 @@ import review_runtime.tools  # noqa: F401
 from review_runtime.config import GROUP_CONFIGS, Config
 from review_runtime.evals.metrics import (
     INPUT_USD_PER_MILLION,
-    METRIC_KEYS,
     OUTPUT_USD_PER_MILLION,
     SAMPLE_WARNING,
     attach_run_snapshot,
@@ -178,16 +177,74 @@ def _copy_run_reports(run_id: str, out: Path) -> None:
         shutil.copyfile(source / f"{run_id}.{suffix}", out / f"{run_id}.{suffix}")
 
 
-def _group_summaries(runs: list[dict]) -> dict[str, dict[str, float]]:
-    summaries = {}
+def _ratio(numerator: float, denominator: float) -> float | None:
+    return numerator / denominator if denominator else None
+
+
+def _average(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _group_summaries(runs: list[dict]) -> dict[str, dict[str, Any]]:
+    summaries: dict[str, dict[str, Any]] = {}
+    resource_keys = (
+        "hallucinated_findings",
+        "context_peak_tokens",
+        "cumulative_tokens",
+        "cost_usd",
+        "latency_p95_ms",
+        "stuck_or_overflow_events",
+    )
     for group in GROUP_CONFIGS:
-        selected = [run["metrics"] for run in runs if run["group"] == group]
+        group_runs = [run for run in runs if run["group"] == group]
+        selected = [run["metrics"] for run in group_runs]
         if not selected:
             continue
-        summaries[group] = {
-            key: float(sum(metrics[key] for metrics in selected) / len(selected))
-            for key in METRIC_KEYS
+
+        positive = [m for m in selected if m.get("label_count", 0) > 0]
+        negative = [
+            run["metrics"] for run in group_runs
+            if run.get("is_negative") is True
+            or (
+                run.get("is_negative") is None
+                and run["metrics"].get("label_count", 0) == 0
+            )
+        ]
+        label_count = sum(m.get("label_count", 0) for m in selected)
+        matched = sum(m.get("matched_label_count", 0) for m in selected)
+        findings = sum(m.get("finding_count", 0) for m in selected)
+        valid = sum(m.get("valid_finding_count", 0) for m in selected)
+        line_accurate = sum(m.get("line_accurate_count", 0) for m in selected)
+        false_positives = sum(m.get("false_positive_count", 0) for m in selected)
+        negative_accuracy = [
+            m["negative_case_accuracy"]
+            for m in negative
+            if m.get("negative_case_accuracy") is not None
+        ]
+
+        summary: dict[str, Any] = {
+            "metric_schema_version": 2,
+            "recall": _ratio(matched, label_count),
+            "precision": _ratio(valid, findings),
+            "false_positive_rate": _ratio(false_positives, findings) or 0.0,
+            "negative_case_accuracy": _average(negative_accuracy),
+            "line_accuracy": _ratio(line_accurate, findings),
+            "positive_cases": len(positive),
+            "negative_cases": len(negative),
+            "label_count": label_count,
+            "matched_label_count": matched,
+            "finding_count": findings,
+            "valid_finding_count": valid,
+            "line_accurate_count": line_accurate,
+            "false_positive_count": false_positives,
         }
+        for key in resource_keys:
+            values = [
+                float(m[key]) for m in selected
+                if m.get(key) is not None
+            ]
+            summary[key] = _average(values) if values else None
+        summaries[group] = summary
     return summaries
 
 
@@ -228,18 +285,30 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
             events = trace.events(run_id)
             state, board = trace.resume(run_id)
             attach_run_snapshot(events, state, board)
-            metrics = compute_metrics(events, case["labels"])
+            metrics = compute_metrics(
+                events,
+                case["labels"],
+                bool(case.get("is_negative", len(case["labels"]) == 0)),
+            )
             _copy_run_reports(run_id, output)
             runs.append({
                 "case_id": case["case_id"],
                 "group": group,
                 "run_id": run_id,
                 "trace": str(trace_path),
+                "is_negative": bool(
+                    case.get("is_negative", len(case["labels"]) == 0)
+                ),
                 "metrics": metrics,
             })
 
     result = {
         "warning": SAMPLE_WARNING if is_sample else "使用者提供的数据集",
+        "evaluation_mode": (
+            "deterministic_replay" if is_sample else "live_labeled"
+        ),
+        "is_real_model": not is_sample,
+        "metric_schema_version": 2,
         "dataset": str(dataset_path),
         "pricing": {
             "model": "gpt-4o-mini",

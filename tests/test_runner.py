@@ -61,13 +61,19 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
     )
 
     assert result["warning"] == SAMPLE_WARNING
+    assert result["evaluation_mode"] == "deterministic_replay"
+    assert result["is_real_model"] is False
+    assert result["metric_schema_version"] == 2
     assert len(result["runs"]) == 15
     assert len(list(traces.glob("*.jsonl"))) == 15
     assert len({run["run_id"] for run in result["runs"]}) == 15
     assert set(result["group_summaries"]) == set(GROUP_CONFIGS)
     for run in result["runs"]:
         assert tuple(run["metrics"]) == METRIC_KEYS
-        assert all(type(value) is float for value in run["metrics"].values())
+        assert all(
+            value is None or isinstance(value, (int, float))
+            for value in run["metrics"].values()
+        )
         assert Path(run["trace"]).is_file()
     saved = json.loads((out / "experiments.json").read_text(encoding="utf-8"))
     assert saved["warning"] == SAMPLE_WARNING
@@ -76,7 +82,10 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
     by_case_group = {(run["case_id"], run["group"]): run for run in result["runs"]}
     assert by_case_group[("minimal-security", "A")]["metrics"]["recall"] == 1.0
     assert by_case_group[("items-empty", "D")]["metrics"]["recall"] == 1.0
-    assert by_case_group[("safe-parameterized", "Dprime")]["metrics"]["false_positive_rate"] == 0.0
+    safe_dprime = by_case_group[("safe-parameterized", "Dprime")]["metrics"]
+    assert safe_dprime["recall"] is None
+    assert safe_dprime["negative_case_accuracy"] == 1.0
+    assert safe_dprime["false_positive_rate"] == 0.0
     b_run = by_case_group[("minimal-security", "B")]["run_id"]
     c_run = by_case_group[("minimal-security", "C")]["run_id"]
 
@@ -126,11 +135,15 @@ def test_builtin_twelve_case_dataset_replays_all_groups_offline(
     )
 
     assert result["warning"] == SAMPLE_WARNING
+    assert result["evaluation_mode"] == "deterministic_replay"
     assert len(result["runs"]) == 60
     assert len(list(traces.glob("*.jsonl"))) == 60
     assert set(result["group_summaries"]) == set(GROUP_CONFIGS)
     for summary in result["group_summaries"].values():
-        assert summary["recall"] == 0.75
+        # 9 个正例全部命中；3 个负例不再以 recall=0 混入分母。
+        assert summary["recall"] == 1.0
+        assert summary["negative_cases"] == 3
+        assert summary["negative_case_accuracy"] == 1.0
         assert summary["false_positive_rate"] == 0.0
         assert summary["stuck_or_overflow_events"] == 0.0
     for run in result["runs"]:

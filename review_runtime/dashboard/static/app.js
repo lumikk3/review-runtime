@@ -12,16 +12,51 @@ let runTab = "overview";
 
 const GROUP_ORDER = ["A", "B", "C", "D", "D'"];
 const METRIC_LABELS = {
-  recall: "召回率",
-  false_positive_rate: "误报率",
-  line_accuracy: "行号准确率",
-  hallucinated_findings: "幻觉 finding",
+  recall: "正例召回率",
+  precision: "Finding 精确率",
+  false_positive_rate: "Finding 误报率",
+  negative_case_accuracy: "负例正确率",
+  line_accuracy: "行号/类别合格率",
+  hallucinated_findings: "被校验反驳的 finding",
   context_peak_tokens: "峰值上下文 token",
   cumulative_tokens: "累计 token",
   cost_usd: "成本 (USD)",
   latency_p95_ms: "P95 延迟 (ms)",
   stuck_or_overflow_events: "卡死/溢出事件",
 };
+
+const METRIC_ORDER = [
+  "recall", "precision", "false_positive_rate", "negative_case_accuracy",
+  "line_accuracy", "hallucinated_findings", "context_peak_tokens",
+  "cumulative_tokens", "cost_usd", "latency_p95_ms", "stuck_or_overflow_events",
+];
+
+const AGENT_ROLE_LABELS = {
+  orchestrator: "Orchestrator · 调度",
+  bug_hunter: "Bug Hunter · 逻辑缺陷",
+  security_auditor: "Security · 安全",
+  style_perf_auditor: "Style/Perf · 风格性能",
+  verifier: "Verifier · 证据校验",
+};
+
+function formatMetric(key, value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "N/A";
+  if (["recall", "precision", "false_positive_rate", "negative_case_accuracy",
+       "line_accuracy"].includes(key)) return pct(value);
+  if (key === "cost_usd") return `$${Number(value).toFixed(5)}`;
+  if (key.includes("tokens") || key.endsWith("_count") ||
+      key === "hallucinated_findings") return fmt(value, 0);
+  return fmt(value, 1);
+}
+
+function provenanceBadge(provenance) {
+  if (!provenance || !provenance.label) return null;
+  const badge = h("span", `badge ${provenance.tone || "neutral"} prov-badge`,
+    provenance.label);
+  if (provenance.description) badge.title = provenance.description;
+  return badge;
+}
+
 
 function h(tag, cls, text) {
   const node = document.createElement(tag);
@@ -38,12 +73,19 @@ function fmt(value, digits = 1) {
 }
 
 function pct(value) {
-  if (value === null || value === undefined) return "—";
+  if (value === null || value === undefined) return "N/A";
   return (Number(value) * 100).toFixed(1) + "%";
 }
 
-function shortId(id) {
-  return String(id || "").replace(/^review-/, "").slice(0, 18);
+function fmtTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+function shortId(id, length = 18) {
+  return String(id || "").replace(/^review-/, "").slice(0, length);
 }
 
 function stopKind(reason) {
@@ -259,6 +301,8 @@ function renderRunList() {
 
     const sub = h("div", "run-sub");
     if (run.group) sub.appendChild(h("span", "badge group", run.group));
+    const prov = provenanceBadge(run.provenance);
+    if (prov) sub.appendChild(prov);
     sub.appendChild(h("span", null, run.source));
     if (s.steps != null) sub.appendChild(h("span", null, `${s.steps} 步`));
     if (s.findings != null) sub.appendChild(h("span", null, `${s.findings} 问题`));
@@ -744,19 +788,43 @@ function renderTools(main, run) {
 
 function renderExperiments(main) {
   const exps = BUNDLE.experiments || [];
-  main.appendChild(h("h2", null, "消融实验"));
+  main.appendChild(h("h2", null, "消融实验与评测结果"));
+  const intro = h("div", "note info");
+  intro.textContent = "先看数据来源，再看指标。脚本回放用于验证 Runtime 机制，不能等同于真实模型准确率；负例正确率与正例召回率分开统计。";
+  main.appendChild(intro);
   if (!exps.length) {
     main.appendChild(h("div", "empty-state", "未找到 experiments.json。运行 evals runner 后重新导出。"));
     return;
   }
   exps.forEach(exp => {
     const data = exp.data || {};
-    const panel = h("div", "panel");
-    panel.appendChild(h("h3", null, exp.path + (exp.source ? `（${exp.source}）` : "")));
+    const provenance = exp.provenance || {};
+    const panel = h("div", "panel experiment-panel");
+    const head = h("div", "panel-head");
+    head.appendChild(h("h3", null, exp.path || "experiments.json"));
+    const badge = provenanceBadge(provenance);
+    if (badge) head.appendChild(badge);
+    panel.appendChild(head);
+
+    if (provenance.description) panel.appendChild(h("div", "note", provenance.description));
+    if (data.warning) panel.appendChild(h("div", "note warn-note", data.warning));
+    if (!data.metric_schema_version) {
+      panel.appendChild(h("div", "note warn-note",
+        "历史指标口径提醒：旧版把“没有标注问题的负例”的 recall 记为 0，并与正例一起平均，因此 66.7%/75% 是混合 case 得分，不是纯召回率。新生成的评测已拆分为正例召回率和负例正确率。"));
+    }
+
+    const meta = h("div", "experiment-meta");
+    if (data.dataset) meta.appendChild(h("span", "mono", `数据集：${data.dataset}`));
+    if (data.evaluation_mode) meta.appendChild(h("span", null, `模式：${data.evaluation_mode}`));
+    if (data.pricing && provenance.mode === "deterministic_replay") {
+      meta.appendChild(h("span", null, "成本/延迟：脚本模拟或本地执行，不代表真实模型计费与网络延迟"));
+    }
+    if (meta.children.length) panel.appendChild(meta);
+
     const summaries = data.group_summaries || {};
     const groups = GROUP_ORDER.filter(g => summaries[g]);
     if (groups.length) {
-      const metrics = Object.keys(METRIC_LABELS).filter(k =>
+      const metrics = METRIC_ORDER.filter(k =>
         groups.some(g => summaries[g] && summaries[g][k] !== undefined));
       const table = h("table", "data");
       const thead = h("thead");
@@ -768,42 +836,48 @@ function renderExperiments(main) {
       const tb = h("tbody");
       metrics.forEach(k => {
         const tr = h("tr");
-        tr.appendChild(h("td", null, METRIC_LABELS[k] || k));
+        const label = h("td", null, METRIC_LABELS[k] || k);
+        if (k === "hallucinated_findings") {
+          label.title = "仅在启用独立 verifier 的 D/D' 组中有完整判定；其他组的 0 不代表没有幻觉。";
+        }
+        tr.appendChild(label);
         groups.forEach(g => {
-          const v = summaries[g][k];
-          const isRate = ["recall", "false_positive_rate", "line_accuracy"].includes(k);
-          tr.appendChild(h("td", "mono", isRate ? pct(v) : fmt(v, k.includes("usd") ? 5 : 1)));
+          tr.appendChild(h("td", "mono", formatMetric(k, summaries[g][k])));
         });
         tb.appendChild(tr);
       });
       table.appendChild(tb);
       panel.appendChild(table);
 
-      const chartMetric = metrics.includes("recall") ? "recall" : metrics[0];
+      const chartMetric = summaries.D && summaries.D.recall != null
+        ? "recall"
+        : metrics.find(k => ["recall", "negative_case_accuracy", "precision"].includes(k));
       if (chartMetric) {
         panel.appendChild(h("h4", null, METRIC_LABELS[chartMetric] || chartMetric));
-        const max = Math.max(...groups.map(g => Number(summaries[g][chartMetric]) || 0), 0.0001);
         groups.forEach(g => {
-          const v = Number(summaries[g][chartMetric]) || 0;
-          panel.appendChild(barRow(g, v, chartMetric.includes("rate") || chartMetric === "recall" ? 1 : max,
-            x => chartMetric.includes("rate") || chartMetric === "recall" ? pct(x) : fmt(x)));
+          const v = Number(summaries[g][chartMetric]);
+          if (!Number.isFinite(v)) return;
+          panel.appendChild(barRow(g, v, 1, x => formatMetric(chartMetric, x)));
         });
       }
     }
-    if (data.warning) panel.appendChild(h("div", "note", data.warning));
     main.appendChild(panel);
 
     if (Array.isArray(data.runs) && data.runs.length) {
       const runPanel = h("div", "panel");
       runPanel.appendChild(h("h3", null, `逐 case 结果（${data.runs.length}）`));
       const table = h("table", "data");
-      table.innerHTML = "<thead><tr><th>case</th><th>组</th><th>run_id</th><th>recall</th><th>误报率</th><th>行号</th><th>token</th></tr></thead>";
+      table.innerHTML = "<thead><tr><th>case</th><th>组</th><th>run_id</th><th>正例召回</th><th>负例正确</th><th>误报率</th><th>行号/类别</th><th>token</th></tr></thead>";
       const tb = h("tbody");
       data.runs.slice(0, 200).forEach(r => {
         const m = r.metrics || {};
         const tr = h("tr");
-        [r.case_id, r.group, r.run_id, pct(m.recall), pct(m.false_positive_rate),
-         pct(m.line_accuracy), fmt(m.cumulative_tokens)].forEach(v =>
+        [r.case_id, r.group, r.run_id,
+         formatMetric("recall", m.recall),
+         formatMetric("negative_case_accuracy", m.negative_case_accuracy),
+         formatMetric("false_positive_rate", m.false_positive_rate),
+         formatMetric("line_accuracy", m.line_accuracy),
+         formatMetric("cumulative_tokens", m.cumulative_tokens)].forEach(v =>
           tr.appendChild(h("td", "mono", String(v ?? "—"))));
         tb.appendChild(tr);
       });
@@ -871,13 +945,90 @@ function protocolItem(ev) {
   return item;
 }
 
+function roleLabel(role) {
+  return AGENT_ROLE_LABELS[role] || role || "unknown";
+}
+
+function renderAgentFlows(main) {
+  const flows = BUNDLE.agent_flows || [];
+  const panel = h("div", "panel");
+  panel.appendChild(h("h3", null, "内部多 Agent 协作（共享 Blackboard）"));
+  const note = h("div", "note info");
+  note.textContent = "这是评审进程内部的角色分工：Orchestrator 调度，三个 Reviewer 并行找问题，Verifier 回查证据，最后由确定性聚合代码生成报告。它们主要通过共享黑板和工具结果协作，不等同于外部 A2A 任务消息。";
+  panel.appendChild(note);
+
+  if (!flows.length) {
+    panel.appendChild(h("div", "empty-state",
+      "暂未发现 D 组 trace。运行一次 group=D 的评审或导出包含 traces 的数据后，这里会展示角色步骤、工具调用和校验过程。"));
+    main.appendChild(panel);
+    return;
+  }
+
+  const grid = h("div", "card-grid");
+  flows.slice(0, 10).forEach(flow => {
+    const card = h("div", "card agent-flow-card");
+    const head = h("div", "card-head");
+    head.appendChild(h("strong", "mono", shortId(flow.run_id)));
+    head.appendChild(h("span", "badge group", flow.group || "—"));
+    const stopClass = flow.stop_reason === "completed" ? "ok"
+      : flow.stop_reason === "budget_exceeded" ? "warn" : "bad";
+    head.appendChild(h("span", `badge ${stopClass}`, flow.stop_reason || "unknown"));
+    const prov = provenanceBadge(flow.provenance);
+    if (prov) head.appendChild(prov);
+    card.appendChild(head);
+
+    const stats = h("div", "card-stats");
+    [
+      ["角色步骤", flow.step_count],
+      ["工具调用", flow.tool_call_count],
+      ["Finding", flow.finding_count],
+      ["校验调用", flow.verification_count],
+      ["Token", fmt(flow.cumulative_tokens, 0)],
+    ].forEach(([label, value]) => {
+      const item = h("div", "stat");
+      item.appendChild(h("b", null, String(value ?? 0)));
+      item.appendChild(h("span", null, label));
+      stats.appendChild(item);
+    });
+    card.appendChild(stats);
+
+    const roles = h("div", "role-chips");
+    (flow.roles || []).forEach(role => {
+      roles.appendChild(h("span", "badge neutral", roleLabel(role)));
+    });
+    card.appendChild(roles);
+
+    const timeline = h("div", "timeline compact");
+    (flow.steps || []).slice(-80).forEach(step => {
+      const item = h("div", "tl-item");
+      const row = h("div", "tl-head");
+      row.appendChild(h("span", "badge group", roleLabel(step.role)));
+      if (step.tool) row.appendChild(h("span", "badge neutral", step.tool));
+      if (step.error) row.appendChild(h("span", "badge bad", "error"));
+      if (step.budget_level && step.budget_level !== "normal") {
+        row.appendChild(h("span", "badge warn", `上下文 ${step.budget_level}`));
+      }
+      if (step.at) row.appendChild(h("span", "tl-time", fmtTime(step.at)));
+      item.appendChild(row);
+      if (step.text) item.appendChild(h("div", "tl-text", step.text));
+      if (step.error) item.appendChild(h("pre", "json error-text", step.error));
+      timeline.appendChild(item);
+    });
+    card.appendChild(timeline);
+    grid.appendChild(card);
+  });
+  panel.appendChild(grid);
+  main.appendChild(panel);
+}
+
 function renderProtocols(main) {
-  main.appendChild(h("h2", null, "MCP 工具调用 与 A2A Agent 对话"));
+  main.appendChild(h("h2", null, "MCP 工具调用 与 A2A 任务协议"));
+  renderAgentFlows(main);
   const tasks = BUNDLE.a2a_tasks || [];
   const events = (BUNDLE.protocol_events || []).slice().reverse();
 
   const note = h("div", "note info");
-  note.textContent = "MCP 记录 initialize/tools/list/tools/call 的 JSON-RPC 报文与写门禁；A2A 记录 message/send 的 submitted→working→completed 任务状态、对话历史与 artifact。普通 CLI/CI 评审不经过这两个协议，因此这里只展示 MCP/A2A 入口产生的运行。";
+  note.textContent = "MCP 记录 initialize/tools/list/tools/call 的 JSON-RPC 报文与写门禁；A2A 记录外部调用方与评审服务之间 message/send 的 submitted→working→completed 任务状态、对话历史与 artifact。普通 CLI/CI 评审不经过这两个协议；下方内部 Agent 协作时间线才展示评审角色之间的执行过程。";
   main.appendChild(note);
 
   const a2aPanel = h("div", "panel");
@@ -892,8 +1043,12 @@ function renderProtocols(main) {
     head.appendChild(h("span", "badge " +
       (task.state === "completed" ? "ok" : task.state === "failed" ? "bad" : "warn"),
       task.state || "unknown"));
-    head.appendChild(h("span", "finding-title mono", task.id));
+    const title = h("span", "finding-title mono", shortId(task.id, 12));
+    title.title = task.id || "";
+    head.appendChild(title);
     if (task.group) head.appendChild(h("span", "badge group", task.group));
+    const prov = provenanceBadge(task.provenance);
+    if (prov) head.appendChild(prov);
     if (task.run_id) head.appendChild(h("span", "finding-loc", shortId(task.run_id)));
     if (task.timestamp) head.appendChild(h("span", "finding-loc", task.timestamp));
     card.appendChild(head);
@@ -941,15 +1096,57 @@ function renderProtocols(main) {
 /* ---------------- 故障矩阵 ---------------- */
 
 function renderFaults(main) {
-  main.appendChild(h("h2", null, "故障注入矩阵"));
+  main.appendChild(h("h2", null, "故障注入与韧性验证矩阵"));
+  const intro = h("div", "note info");
+  intro.textContent = "这里不是业务 Bug 列表，而是主动向 Runtime 注入异常后，验证系统能否解析、降级、重试、终止或保持幂等。每张卡片同时给出人读解释和机器断言。";
+  main.appendChild(intro);
+
   const sets = BUNDLE.faults || [];
   if (!sets.length) {
-    main.appendChild(h("div", "empty-state", "未找到 reports/faults.csv。"));
+    main.appendChild(h("div", "empty-state", "未找到 reports/faults.csv 或 faults.yaml。"));
     return;
   }
   sets.forEach(set => {
     const panel = h("div", "panel");
-    panel.appendChild(h("h3", null, set.source ? `故障结果（${set.source}）` : "故障结果"));
+    const head = h("div", "panel-head");
+    head.appendChild(h("h3", null, set.source ? `故障结果（${set.source}）` : "故障结果"));
+    const passed = Number(set.passed_count || 0);
+    const total = (set.rows || []).length;
+    head.appendChild(h("span", `badge ${passed === total && total ? "ok" : "warn"}`,
+      `${passed}/${total} 通过`));
+    panel.appendChild(head);
+
+    const grid = h("div", "fault-grid");
+    (set.rows || []).forEach(row => {
+      const passed = row.passed === true ||
+        (row.recovery_rate !== undefined && Number(row.recovery_rate) >= 1);
+      const card = h("div", `fault-card ${passed ? "passed" : "failed"}`);
+      const cardHead = h("div", "card-head");
+      cardHead.appendChild(h("strong", null, row.title_zh || row.fault_key || "未知故障"));
+      cardHead.appendChild(h("span", `badge ${passed ? "ok" : "bad"}`,
+        passed ? "恢复符合预期" : "需要检查"));
+      card.appendChild(cardHead);
+      if (row.fault_key) card.appendChild(h("div", "mono fault-key", row.fault_key));
+      if (row.scenario_zh) card.appendChild(h("p", "fault-text", row.scenario_zh));
+      if (row.expected_zh) {
+        const expected = h("div", "fault-expected");
+        expected.appendChild(h("b", null, "预期行为："));
+        expected.appendChild(document.createTextNode(row.expected_zh));
+        card.appendChild(expected);
+      }
+      const machine = h("details", "fault-machine");
+      const summary = h("summary", null, "查看机器字段与断言");
+      machine.appendChild(summary);
+      const pre = h("pre", "json");
+      pre.textContent = JSON.stringify(row, null, 2);
+      machine.appendChild(pre);
+      card.appendChild(machine);
+      grid.appendChild(card);
+    });
+    panel.appendChild(grid);
+
+    const raw = h("details", "raw-table");
+    raw.appendChild(h("summary", null, "查看原始 CSV / 表格"));
     const table = h("table", "data");
     const thead = h("thead");
     const hr = h("tr");
@@ -959,21 +1156,12 @@ function renderFaults(main) {
     const tb = h("tbody");
     (set.rows || []).forEach(row => {
       const tr = h("tr");
-      (set.columns || []).forEach(c => {
-        const val = row[c] || "";
-        const td = h("td", "mono", val);
-        if (c === "recovery_rate") {
-          const n = Number(val);
-          if (n >= 1) td.classList.add("badge", "ok");
-          else if (n > 0) td.classList.add("badge", "warn");
-          else td.classList.add("badge", "bad");
-        }
-        tr.appendChild(td);
-      });
+      (set.columns || []).forEach(c => tr.appendChild(h("td", "mono", row[c] || "")));
       tb.appendChild(tr);
     });
     table.appendChild(tb);
-    panel.appendChild(table);
+    raw.appendChild(table);
+    panel.appendChild(raw);
     main.appendChild(panel);
   });
 }

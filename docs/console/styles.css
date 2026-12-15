@@ -264,3 +264,54 @@ table.data tr.clickable:hover td { background: var(--surface-2); }
   opacity: .8; background: rgba(0,0,0,.06); padding: 4px 7px; border-radius: 6px;
 }
 .chat-msg.user .chat-data { background: rgba(255,255,255,.16); }
+
+.panel-head, .card-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.panel-head h3, .card-head strong { margin: 0; }
+.prov-badge { cursor: help; }
+.experiment-meta {
+  display: flex; flex-direction: column; gap: 4px; margin: 8px 0 12px;
+  color: var(--muted); font-size: 12px;
+}
+.warn-note { background: #fff5e6; border-color: #f0c987; color: #8a5410; }
+.card-grid, .fault-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 12px; margin-top: 12px;
+}
+.card, .fault-card {
+  border: 1px solid var(--line); border-radius: 10px; padding: 13px;
+  background: var(--surface-2); min-width: 0;
+}
+.fault-card.passed { border-left: 3px solid #22a06b; }
+.fault-card.failed { border-left: 3px solid #e5484d; }
+.fault-key { color: var(--muted); font-size: 11px; margin-bottom: 7px; }
+.fault-text { margin: 7px 0; font-size: 13px; line-height: 1.55; }
+.fault-expected { font-size: 12.5px; line-height: 1.55; color: #334155; }
+.fault-machine, .raw-table { margin-top: 9px; }
+.fault-machine summary, .raw-table summary {
+  cursor: pointer; color: var(--brand); font-size: 12px; user-select: none;
+}
+.fault-machine pre {
+  margin: 8px 0 0; max-height: 260px; overflow: auto; font-size: 11px;
+}
+.raw-table { margin-top: 14px; }
+.card-stats {
+  display: grid; grid-template-columns: repeat(5, minmax(56px, 1fr));
+  gap: 7px; margin: 10px 0;
+}
+.stat {
+  background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 6px; text-align: center;
+}
+.stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+.stat span { display: block; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+.role-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.timeline.compact { max-height: 360px; overflow: auto; padding-right: 4px; }
+.tl-time { margin-left: auto; color: var(--muted); font-size: 11px; }
+.tl-text {
+  margin-top: 5px; font-size: 12.5px; line-height: 1.5; color: #334155;
+  white-space: pre-wrap; word-break: break-word;
+}
+.error-text { color: #b42318; max-height: 180px; overflow: auto; }
