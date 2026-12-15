@@ -148,3 +148,34 @@ def test_cli_group_a_uses_packaged_diff_and_replay_without_api_key(
     assert json.loads((tmp_path / "reports" / f"{run_id}.json").read_text(encoding="utf-8"))
     assert json.loads((tmp_path / "reports" / "review.json").read_text(encoding="utf-8"))["run_id"] == run_id
     assert (tmp_path / "reports" / "review.md").is_file()
+
+
+def test_render_markdown_tolerates_unstructured_conflicts(tmp_path, monkeypatch) -> None:
+    """模型可以直接往 conflict 键里塞字符串或残缺字典，报告渲染不能因此崩掉。"""
+    from review_runtime.aggregation.report import render_markdown
+
+    monkeypatch.chdir(tmp_path)
+    state = RunState(
+        run_id="report-weird-conflicts", phase="DONE", step=2, used_tokens=10,
+        context_peak=50, stop_reason="needs_human",
+    )
+    board = Blackboard(
+        findings=[make_finding()],
+        conflicts=["模型直接吐了一个字符串", {"type": "missing_role", "role": "verifier"}],
+    )
+
+    report = build_report(state, board, "D")
+    text = render_markdown(report)
+
+    assert len(report.conflicts) == 2
+    assert "模型直接吐了一个字符串" in text
+    assert "missing_role" in text
+
+
+def test_conflict_entry_normalizes_shape() -> None:
+    from review_runtime.runtime.roles import _conflict_entry
+
+    assert _conflict_entry("f-1") == {"finding_id": "f-1"}
+    assert _conflict_entry({"type": "missing_role"})["finding_id"] == "missing_role"
+    original = {"finding_id": "f-2", "evidence": []}
+    assert _conflict_entry(original) == original

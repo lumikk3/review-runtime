@@ -17,6 +17,7 @@ from review_runtime.config import (
 )
 from review_runtime.llm import LLMClient
 from review_runtime.models import Message
+from review_runtime.runtime.observability import emit_context
 from review_runtime.runtime.store import ContentStore
 
 
@@ -86,12 +87,17 @@ async def apply_budget(messages: list[Message], budget: int,
     if level == "normal":
         return list(messages)
 
+    before_tokens = sum(message.tokens for message in messages)
+    latest_step = max((message.step for message in messages), default=0)
+
     if level == "soft":
         compressed = []
+        ref_ids: list[str] = []
         for message in messages:
             if (message.kind == "observation" and not _is_pinned(message)
                     and should_summarize(message.tokens)):
                 ref_id = store.put(message.content)
+                ref_ids.append(ref_id)
                 content = await _summarize(
                     message.content, message.step, ref_id, client
                 )
@@ -103,6 +109,16 @@ async def apply_budget(messages: list[Message], budget: int,
                 ))
             else:
                 compressed.append(message)
+        emit_context(
+            action="soft_summarize",
+            step=latest_step,
+            level=level,
+            affected=len(ref_ids),
+            ref_ids=ref_ids,
+            before_tokens=before_tokens,
+            after_tokens=sum(m.tokens for m in compressed),
+            budget=budget,
+        )
         return compressed
 
     if level == "hard":
@@ -138,9 +154,20 @@ async def apply_budget(messages: list[Message], budget: int,
                     inserted = True
             else:
                 result.append(message)
+        emit_context(
+            action="hard_summarize",
+            step=latest_step,
+            level=level,
+            affected=len(old_indices),
+            ref_ids=[ref_id],
+            before_tokens=before_tokens,
+            after_tokens=sum(m.tokens for m in result),
+            budget=budget,
+        )
         return result
 
     cropped = list(messages)
+    removed_kinds: dict[str, int] = {}
     while watermark(cropped, budget) >= WATERMARK_OVERFLOW:
         removed = False
         for kind in CROP_PRIORITY:
@@ -150,9 +177,21 @@ async def apply_budget(messages: list[Message], budget: int,
             ]
             if candidates:
                 oldest = min(candidates, key=lambda index: (cropped[index].step, index))
+                removed_kind = cropped[oldest].kind
                 del cropped[oldest]
+                removed_kinds[removed_kind] = removed_kinds.get(removed_kind, 0) + 1
                 removed = True
                 break
         if not removed:
             break
+    emit_context(
+        action="crop_overflow",
+        step=latest_step,
+        level=level,
+        affected=sum(removed_kinds.values()),
+        removed_kinds=removed_kinds,
+        before_tokens=before_tokens,
+        after_tokens=sum(m.tokens for m in cropped),
+        budget=budget,
+    )
     return cropped

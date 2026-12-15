@@ -47,6 +47,10 @@ CLI 在 `reports/` 写入 `<run_id>.json`、`<run_id>.md`，并复制为 `review
 
 未设置 `LLM_API_KEY` 时使用 `ReplayClient`；设置后使用 OpenAI 兼容客户端。可通过 `LLM_MODEL`、`LLM_BASE_URL`、`LLM_MODEL_VERIFIER` 和 `REVIEW_DATA_DIR` 配置运行。
 
+第一次使用可以看 [使用说明（新手版）](docs/user-guide.md)，或直接用浏览器打开 [docs/index.html](docs/index.html)，把 `reports/review.json` 拖进去查看排版后的报告。
+
+想让 PR 自动出一个评审结果，看 [团队接入：PR 自动评审](docs/github-integration.md)。
+
 ## 五组对照实验
 
 五组由 `GROUP_CONFIGS` 一张配置表驱动，runner 不复制实验实现。

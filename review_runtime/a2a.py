@@ -25,6 +25,7 @@ from review_runtime.config import GROUP_CONFIGS, Config
 from review_runtime.llm import create_client
 from review_runtime.models import ReviewReport
 from review_runtime.runtime.loop import _run_id, run_review
+from review_runtime.runtime.observability import emit_protocol
 from review_runtime.runtime.trace import TraceWriter
 
 AGENT_NAME = "code-review-runtime"
@@ -206,6 +207,28 @@ def _save_task(task: dict, data_dir: str | Path | None) -> None:
     finally:
         temporary.unlink(missing_ok=True)
 
+    metadata = task.get("metadata") or {}
+    status = task.get("status") or {}
+    message = status.get("message") or {}
+    parts = message.get("parts") or []
+    last_text = next(
+        (p.get("text") for p in parts if isinstance(p, dict) and p.get("text")),
+        None,
+    )
+    emit_protocol(
+        protocol="a2a",
+        direction="task-state",
+        method="tasks/send",
+        task_id=task.get("id"),
+        context_id=task.get("contextId"),
+        state=status.get("state"),
+        run_id=metadata.get("run_id"),
+        group=metadata.get("group"),
+        artifacts=[a.get("name") for a in task.get("artifacts") or []],
+        message=last_text,
+        data_dir=_data_dir(data_dir),
+    )
+
 
 def _submitted_task(params: Any, data_dir: str | Path | None) -> tuple[dict, dict]:
     if not isinstance(params, dict):
@@ -299,6 +322,16 @@ def tasks_get(params: Any, data_dir: str | Path | None = None) -> dict:
     task = json.loads(path.read_text(encoding="utf-8"))
     if history_length is not None:
         task["history"] = task.get("history", [])[-history_length:] if history_length else []
+    emit_protocol(
+        protocol="a2a",
+        direction="response",
+        method="tasks/get",
+        task_id=task_id,
+        context_id=task.get("contextId"),
+        state=(task.get("status") or {}).get("state"),
+        history_length=len(task.get("history") or []),
+        data_dir=_data_dir(data_dir),
+    )
     return task
 
 

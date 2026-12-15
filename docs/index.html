@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>review-runtime · 代码评审 Agent Runtime</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --text: #1c2333;
+    --muted: #5d677d;
+    --line: #e3e7ef;
+    --brand: #3b5bdb;
+    --brand-soft: #edf1ff;
+    --danger: #d64545;
+    --warn: #b7791f;
+    --ok: #2f855a;
+    --code-bg: #1f2430;
+    --code-text: #e6e9f0;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.7 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  a { color: var(--brand); }
+  code, pre { font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace; }
+  .wrap { width: min(1040px, 92vw); margin: 0 auto; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(246,247,251,.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .top-inner { display: flex; align-items: center; gap: 18px; height: 60px; }
+  .logo { font-weight: 700; letter-spacing: .2px; }
+  .logo span { color: var(--brand); }
+  nav.links { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  nav.links a {
+    color: var(--muted); text-decoration: none; font-size: 14px;
+    padding: 6px 10px; border-radius: 8px;
+  }
+  nav.links a:hover { color: var(--brand); background: var(--brand-soft); }
+
+  .hero { padding: 56px 0 28px; }
+  .hero h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.25; margin: 0 0 14px; }
+  .hero p.lead { font-size: 18px; color: var(--muted); max-width: 720px; margin: 0 0 20px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 13px; padding: 4px 10px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+  }
+  .badge b { color: var(--text); }
+
+  section { padding: 34px 0; }
+  h2 { font-size: 24px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+
+  .grid { display: grid; gap: 14px; }
+  .cols-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 20px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .step-no {
+    display: inline-grid; place-items: center; width: 28px; height: 28px;
+    border-radius: 50%; background: var(--brand-soft); color: var(--brand);
+    font-weight: 700; font-size: 14px; margin-bottom: 10px;
+  }
+
+  .tabs { display: flex; gap: 8px; margin: 0 0 10px; }
+  .tab {
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    padding: 7px 14px; border-radius: 9px; cursor: pointer; font-size: 14px;
+  }
+  .tab.active { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); font-weight: 600; }
+
+  .code-block { position: relative; }
+  pre.code {
+    margin: 0; background: var(--code-bg); color: var(--code-text);
+    padding: 18px 18px; border-radius: var(--radius); overflow-x: auto;
+    font-size: 14px; line-height: 1.75;
+  }
+  pre.code .cmt { color: #8b95a8; }
+  .copy {
+    position: absolute; top: 10px; right: 10px;
+    border: 1px solid #3a4256; background: #2a3142; color: #cfd6e4;
+    font-size: 12px; padding: 5px 10px; border-radius: 7px; cursor: pointer;
+  }
+  .copy:hover { background: #343d52; }
+
+  table.groups { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+  table.groups th, table.groups td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14.5px; }
+  table.groups th { background: #f0f3fa; font-weight: 600; }
+  table.groups tr:last-child td { border-bottom: 0; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+
+  .viewer { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .drop {
+    border: 2px dashed #c9d2e3; border-radius: 12px; padding: 28px;
+    text-align: center; color: var(--muted); cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.hover { border-color: var(--brand); background: var(--brand-soft); }
+  .drop strong { color: var(--text); }
+  .viewer-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    padding: 8px 14px; border-radius: 9px; cursor: pointer; font-size: 14px;
+  }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn:hover { filter: brightness(.97); }
+  .status { margin-top: 12px; font-size: 14px; color: var(--muted); min-height: 22px; }
+  .status.error { color: var(--danger); }
+
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 18px 0; }
+  .metric { background: #f7f9ff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .metric .k { font-size: 12px; color: var(--muted); }
+  .metric .v { font-size: 18px; font-weight: 700; word-break: break-all; }
+
+  .finding { border: 1px solid var(--line); border-left: 5px solid var(--muted); border-radius: 10px; padding: 16px; margin: 12px 0; }
+  .finding.blocker { border-left-color: var(--danger); }
+  .finding.major { border-left-color: #dd6b20; }
+  .finding.minor { border-left-color: var(--warn); }
+  .finding.nit { border-left-color: #718096; }
+  .finding h4 { margin: 0 0 6px; font-size: 15.5px; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef1f7; color: var(--muted); margin-right: 6px; }
+  .kv { margin: 8px 0 0; font-size: 14.5px; }
+  .kv b { color: var(--muted); font-weight: 600; }
+  .empty { color: var(--muted); padding: 14px 0; }
+  details.raw { margin-top: 16px; }
+  details.raw pre { background: #f7f8fc; color: #333; padding: 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; }
+
+  details.faq {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 18px; margin: 10px 0;
+  }
+  details.faq summary { cursor: pointer; font-weight: 600; }
+  details.faq p, details.faq ul { color: var(--muted); font-size: 15px; }
+
+  footer { padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+  footer code { background: #eef1f7; padding: 2px 6px; border-radius: 6px; color: #3b4457; }
+
+  @media (max-width: 720px) {
+    .top-inner { height: auto; padding: 12px 0; flex-wrap: wrap; }
+    nav.links { margin-left: 0; }
+    .hero { padding-top: 34px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="logo">review<span>·</span>runtime</div>
+    <nav class="links">
+      <a href="#start">快速开始</a>
+      <a href="#groups">五组实验</a>
+      <a href="#viewer">看报告</a>
+      <a href="#read">读懂输出</a>
+      <a href="#faq">常见问题</a>
+      <a href="./console/index.html">运行控制台 →</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <h1>把一段代码改动丢进去，<br>得到一份结构化的代码评审报告</h1>
+    <p class="lead">
+      输入是 unified diff（就是 PR 里那种 <code>+</code>/<code>-</code> 补丁），输出是带文件、行号、类别、证据和改进建议的 JSON / Markdown 报告。没有 API Key 也能跑内置样例。
+    </p>
+    <div class="badges">
+      <span class="badge">Python <b>3.11+</b></span>
+      <span class="badge">全程 <b>无需前端后端服务</b></span>
+      <span class="badge">报告可 <b>离线查看</b></span>
+      <span class="badge">无 Key 时 <b>自动回放</b></span>
+    </div>
+  </section>
+
+  <section id="start">
+    <h2>三步跑起来</h2>
+    <p class="sub">假设你已经装好 Python 3.11 或更高版本，并进入了项目根目录。</p>
+
+    <div class="grid cols-3">
+      <div class="card">
+        <div class="step-no">1</div>
+        <h3>安装</h3>
+        <p>在项目根目录执行一次即可，之后修改代码也不用重装。</p>
+      </div>
+      <div class="card">
+        <div class="step-no">2</div>
+        <h3>跑一次评审</h3>
+        <p>先用自带的 <code>minimal.diff</code> 试跑，不需要 API Key。</p>
+      </div>
+      <div class="card">
+        <div class="step-no">3</div>
+        <h3>看报告</h3>
+        <p>结果写入 <code>reports/review.json</code>，拖到下方查看器即可。</p>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="操作系统">
+      <button class="tab active" data-os="win" role="tab" aria-selected="true">Windows (PowerShell)</button>
+      <button class="tab" data-os="unix" role="tab" aria-selected="false">macOS / Linux</button>
+    </div>
+
+    <div class="code-block" data-pane="win">
+      <pre class="code" id="cmd-win"><span class="cmt"># 1. 安装（只需一次）</span>
+python -m pip install -e .
+
+<span class="cmt"># 2. 用内置样例跑一次评审（无需 API Key）</span>
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+
+<span class="cmt"># 3. 查看生成的报告</span>
+Get-Content reports\review.md</pre>
+      <button class="copy" data-copy="cmd-win">复制</button>
+    </div>
+
+    <div class="code-block" data-pane="unix" hidden>
+      <pre class="code" id="cmd-unix"><span class="cmt"># 1. 安装（只需一次）</span>
+python -m pip install -e .
+
+<span class="cmt"># 2. 用内置样例跑一次评审（无需 API Key）</span>
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+
+<span class="cmt"># 3. 查看生成的报告</span>
+cat reports/review.md</pre>
+      <button class="copy" data-copy="cmd-unix">复制</button>
+    </div>
+
+    <p class="sub" style="margin-top:14px">
+      想评审自己的代码？把 diff 存成文件（例如 <code>my.diff</code>），把命令里的 <code>--diff</code> 换成它即可。
+      要调用真实模型，先设置 <code>LLM_API_KEY</code>，详见
+      <a href="./user-guide.md">使用说明</a>。
+    </p>
+  </section>
+
+  <section id="groups">
+    <h2>五组实验是什么</h2>
+    <p class="sub">同一个 diff，用五种配置各跑一次，用来对比「上下文预算 / 多轮自查 / 多角色」各自的作用。</p>
+    <table class="groups">
+      <thead>
+        <tr><th>组</th><th>角色</th><th>主动上下文预算</th><th>自我复查</th><th>Verifier</th><th>适合谁</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="tag">A</span></td><td>单角色</td><td>关</td><td>0 轮</td><td>无</td><td>快速试跑</td></tr>
+        <tr><td><span class="tag">B</span></td><td>单角色</td><td>开</td><td>0 轮</td><td>无</td><td>日常使用</td></tr>
+        <tr><td><span class="tag">C</span></td><td>单角色</td><td>开</td><td>2 轮</td><td>无</td><td>要求更稳</td></tr>
+        <tr><td><span class="tag">D</span></td><td>三视角并行</td><td>开</td><td>0 轮</td><td>独立</td><td>严肃评审</td></tr>
+        <tr><td><span class="tag">Dprime</span></td><td>三视角并行</td><td>开</td><td>0 轮</td><td>可看 thought</td><td>对照实验</td></tr>
+      </tbody>
+    </table>
+    <p class="sub" style="margin-top:12px">
+      第一次用建议 <b>A</b>；接入真实模型后日常用 <b>B</b>；要做安全评审或对比实验再用 <b>D / Dprime</b>。
+    </p>
+  </section>
+
+  <section id="viewer">
+    <h2>报告查看器</h2>
+    <p class="sub">把 <code>reports/review.json</code> 拖进来，或点击下面的按钮加载一份示例。文件只在本机浏览器里读取，不会上传。</p>
+
+    <div class="viewer">
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="选择或拖入 review.json">
+        <strong>点击选择 review.json</strong>，或把文件拖到这里
+      </div>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+      <div class="viewer-actions">
+        <button class="btn primary" id="sample">加载示例报告</button>
+        <button class="btn" id="clear">清空</button>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div id="result"></div>
+    </div>
+  </section>
+
+  <section id="read">
+    <h2>一张图读懂报告字段</h2>
+    <p class="sub">报告就是一个 JSON 对象，最常用的字段只有这几个。</p>
+    <div class="grid cols-3">
+      <div class="card"><h3>run_id</h3><p>这次运行的唯一编号，由 diff 内容算出来；同样的 diff 会得到同样的编号。</p></div>
+      <div class="card"><h3>stop_reason</h3><p>结束原因。<code>completed</code> 表示正常完成；<code>stuck</code> 或 <code>budget_exceeded</code> 表示触发保护。</p></div>
+      <div class="card"><h3>findings</h3><p>保留下来的问题列表，每条都有文件、行号、类别、严重度、证据与建议。</p></div>
+      <div class="card"><h3>verdicts</h3><p>多角色组里 Verifier 的核对结论：<code>confirmed</code> / <code>downgraded</code> / <code>refuted</code>。</p></div>
+      <div class="card"><h3>conflicts</h3><p>结论互相矛盾、需要人工裁决的条目；系统不会自动拍板。</p></div>
+      <div class="card"><h3>metrics</h3><p>本次运行的步数、累计 token、上下文峰值等运行指标。</p></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2>常见问题</h2>
+
+    <details class="faq">
+      <summary>没有 API Key 可以玩吗？</summary>
+      <p>可以。不设置 <code>LLM_API_KEY</code> 时使用离线回放，只能跑项目自带的样例 diff；换成自己的 diff 需要已有对应 trace，否则会提示找不到回放。</p>
+    </details>
+
+    <details class="faq">
+      <summary>怎么接入真实模型？</summary>
+      <p>设置三个环境变量即可，接口按 OpenAI 兼容协议：</p>
+      <ul>
+        <li><code>LLM_API_KEY</code>：你的密钥</li>
+        <li><code>LLM_MODEL</code>：模型名，例如 <code>gpt-4o-mini</code></li>
+        <li><code>LLM_BASE_URL</code>：可选，自建或第三方端点</li>
+      </ul>
+      <p>Windows：<code>$env:LLM_API_KEY="sk-..."</code>；macOS/Linux：<code>export LLM_API_KEY=...</code>。密钥不要写进代码或提交到仓库。</p>
+    </details>
+
+    <details class="faq">
+      <summary>报告在哪里？为什么我看不到 findings？</summary>
+      <p>报告在 <code>reports/review.json</code> 和 <code>review.md</code>。findings 为空常见于三种情况：diff 里确实没有问题、模型没找到、或者触发了 <code>stuck</code>。先看 <code>stop_reason</code>，再看 <code>metrics.steps</code>。</p>
+    </details>
+
+    <details class="faq">
+      <summary>提示找不到 trace 文件怎么办？</summary>
+      <p>说明你在没有 Key 的情况下跑了非内置 diff。两种解决方式：设置 <code>LLM_API_KEY</code> 用真实模型跑，或先用内置样例确认环境正常。</p>
+    </details>
+
+    <details class="faq">
+      <summary>D 组提示需要人工确认？</summary>
+      <p><code>run_tests</code> 与 <code>post_review_comment</code> 是写操作，默认会暂停等待确认。按提示再次运行同一命令即表示确认，只放行挂起的那一次调用。</p>
+    </details>
+
+    <details class="faq">
+      <summary>只想跑一遍测试，确认环境没问题</summary>
+      <p>在项目根目录执行 <code>python -m pytest -q</code>，全绿即可。不需要 Docker，也不需要 API Key。</p>
+    </details>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      详细命令行、五组实验、指标口径与 Docker/MCP/A2A 用法见
+      <a href="./user-guide.md">使用说明（user-guide.md）</a> 与
+      <a href="../README.md">README</a>。
+      页面中的示例报告来自静态回放，<b>仅用于演示界面，不代表真实模型效果</b>。
+    </div>
+  </footer>
+
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var sampleReport = {
+    run_id: "review-9b78e931877cd188",
+    group: "A",
+    findings: [
+      {
+        id: "5f363f231128a2b2",
+        file: "app/db.py",
+        line_start: 4,
+        line_end: 4,
+        category: "security",
+        rule_id: null,
+        severity: "blocker",
+        evidence: "return db.query(f\"SELECT * FROM users WHERE id = {uid}\")",
+        trigger: "外部可控的 uid 被直接插入 SQL 文本",
+        suggestion: "恢复参数化查询：db.query(\"... WHERE id = ?\", (uid,))",
+        confidence: 0.98,
+        author_role: "orchestrator",
+        step: 2
+      }
+    ],
+    verdicts: [],
+    conflicts: [],
+    stop_reason: "completed",
+    metrics: {
+      steps: 2.0,
+      cumulative_tokens: 50.0,
+      context_peak_tokens: 1127.0,
+      false_positive_intercepted: 0.0
+    }
+  };
+
+  /* ---------- 复制按钮 ---------- */
+  document.querySelectorAll(".copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var target = document.getElementById(button.getAttribute("data-copy"));
+      if (!target) return;
+      var text = target.innerText;
+      var done = function () {
+        var old = button.textContent;
+        button.textContent = "已复制";
+        setTimeout(function () { button.textContent = old; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else {
+        fallback(text, done);
+      }
+    });
+  });
+
+  function fallback(text, done) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); } catch (err) { /* 忽略 */ }
+    document.body.removeChild(area);
+    done();
+  }
+
+  /* ---------- 操作系统切换 ---------- */
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".tab").forEach(function (item) {
+        var active = item === tab;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      var os = tab.getAttribute("data-os");
+      document.querySelectorAll("[data-pane]").forEach(function (pane) {
+        pane.hidden = pane.getAttribute("data-pane") !== os;
+      });
+    });
+  });
+
+  /* ---------- 报告查看器 ---------- */
+  var drop = document.getElementById("drop");
+  var fileInput = document.getElementById("file");
+  var status = document.getElementById("status");
+  var result = document.getElementById("result");
+
+  function setStatus(text, isError) {
+    status.textContent = text || "";
+    status.classList.toggle("error", Boolean(isError));
+  }
+
+  drop.addEventListener("click", function () { fileInput.click(); });
+  drop.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      fileInput.click();
+    }
+  });
+  ["dragenter", "dragover"].forEach(function (name) {
+    drop.addEventListener(name, function (event) {
+      event.preventDefault();
+      drop.classList.add("hover");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (name) {
+    drop.addEventListener(name, function (event) {
+      event.preventDefault();
+      drop.classList.remove("hover");
+    });
+  });
+  drop.addEventListener("drop", function (event) {
+    var files = event.dataTransfer && event.dataTransfer.files;
+    if (files && files.length) readFile(files[0]);
+  });
+  fileInput.addEventListener("change", function () {
+    if (fileInput.files && fileInput.files.length) readFile(fileInput.files[0]);
+  });
+
+  document.getElementById("sample").addEventListener("click", function () {
+    setStatus("已加载示例报告（静态回放，仅演示界面）。");
+    render(sampleReport);
+  });
+  document.getElementById("clear").addEventListener("click", function () {
+    result.innerHTML = "";
+    fileInput.value = "";
+    setStatus("");
+  });
+
+  function readFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data;
+      try {
+        data = JSON.parse(String(reader.result));
+      } catch (err) {
+        setStatus("这不是合法的 JSON 文件：" + err.message, true);
+        return;
+      }
+      if (!data || !Array.isArray(data.findings)) {
+        setStatus("文件里没有 findings 数组，请确认选择的是 reports/review.json。", true);
+        return;
+      }
+      setStatus("已读取：" + file.name);
+      render(data);
+    };
+    reader.onerror = function () { setStatus("读取文件失败，请重试。", true); };
+    reader.readAsText(file, "utf-8");
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function render(data) {
+    result.innerHTML = "";
+
+    var summary = el("div", "summary");
+    [
+      ["运行编号", data.run_id || "—"],
+      ["实验组", data.group || "—"],
+      ["结束原因", data.stop_reason || "—"],
+      ["问题数", String((data.findings || []).length)],
+      ["核对数", String((data.verdicts || []).length)],
+      ["冲突数", String((data.conflicts || []).length)]
+    ].forEach(function (pair) {
+      var box = el("div", "metric");
+      box.appendChild(el("div", "k", pair[0]));
+      box.appendChild(el("div", "v", pair[1]));
+      summary.appendChild(box);
+    });
+    result.appendChild(summary);
+
+    result.appendChild(el("h3", null, "问题列表"));
+
+    if (!data.findings.length) {
+      result.appendChild(el("div", "empty", "这份报告没有保留任何 finding。先看结束原因与步数，再判断是 diff 本身没问题，还是运行被提前终止。"));
+    }
+
+    data.findings.forEach(function (finding) {
+      var severity = finding.severity || "nit";
+      var card = el("div", "finding " + severity);
+      card.appendChild(el("h4", null,
+        (finding.file || "?") + ":" + finding.line_start + "-" + finding.line_end));
+      var meta = el("div");
+      [severity, finding.category, "置信度 " + (finding.confidence != null ? finding.confidence : "—")]
+        .forEach(function (text) { meta.appendChild(el("span", "pill", String(text))); });
+      card.appendChild(meta);
+
+      [
+        ["证据", finding.evidence],
+        ["触发", finding.trigger],
+        ["建议", finding.suggestion]
+      ].forEach(function (pair) {
+        if (!pair[1]) return;
+        var line = el("div", "kv");
+        line.appendChild(el("b", null, pair[0] + "："));
+        line.appendChild(document.createTextNode(pair[1]));
+        card.appendChild(line);
+      });
+      result.appendChild(card);
+    });
+
+    if ((data.verdicts || []).length) {
+      result.appendChild(el("h3", null, "Verifier 核对"));
+      data.verdicts.forEach(function (verdict) {
+        var line = el("div", "kv");
+        line.appendChild(el("b", null, (verdict.status || "?") + "："));
+        line.appendChild(document.createTextNode(
+          "代码存在=" + verdict.code_exists +
+          "，触发成立=" + verdict.trigger_valid +
+          "，修复安全=" + verdict.fix_safe +
+          (verdict.reason ? "；" + verdict.reason : "")
+        ));
+        result.appendChild(line);
+      });
+    }
+
+    if ((data.conflicts || []).length) {
+      result.appendChild(el("h3", null, "需要人工裁决"));
+      data.conflicts.forEach(function (conflict) {
+        result.appendChild(el("div", "kv", "冲突条目：" + (conflict.finding_id || "—")));
+      });
+    }
+
+    var raw = el("details", "raw");
+    raw.appendChild(el("summary", null, "查看原始 JSON"));
+    var pre = el("pre");
+    pre.textContent = JSON.stringify(data, null, 2);
+    raw.appendChild(pre);
+    result.appendChild(raw);
+  }
+})();
+</script>
+</body>
+</html>

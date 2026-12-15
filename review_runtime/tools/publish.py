@@ -240,16 +240,59 @@ async def run_tests(test_path: str, state: RunState,
 
 async def post_review_comment(run_id: str, dry_run: bool, state: RunState,
                               board: Blackboard, store: ContentStore):
+    from review_runtime.publish.github import (
+        PublishError,
+        plan_comments,
+        publish_report,
+        resolve_pr,
+        resolve_repo,
+    )
+
+    report = {
+        "run_id": run_id,
+        "group": "",
+        "stop_reason": state.stop_reason or "",
+        "findings": [finding.model_dump(mode="json") for finding in board.findings],
+    }
+    if dry_run:
+        comments, stats = plan_comments(report)
+        return {
+            "run_id": run_id,
+            "dry_run": True,
+            "published": False,
+            "preview": {
+                "findings": report["findings"],
+                "verdicts": [
+                    verdict.model_dump(mode="json") for verdict in board.verdicts
+                ],
+                "conflicts": board.conflicts,
+            },
+            "plan": comments,
+            "stats": stats,
+            "message": "预览模式：未执行外部写操作",
+        }
+
+    try:
+        result = publish_report(
+            report,
+            repo=resolve_repo(),
+            pr=resolve_pr(),
+            token=os.getenv("GITHUB_TOKEN", ""),
+            dry_run=False,
+        )
+    except PublishError as exc:
+        return error_result(
+            "PERMISSION_DENIED",
+            str(exc),
+            "检查 GITHUB_TOKEN 是否有 pull-requests: write，以及 GITHUB_REPOSITORY 与 PR 编号是否可用",
+        )
     return {
         "run_id": run_id,
-        "dry_run": dry_run,
-        "published": False,
-        "preview": {
-            "findings": [finding.model_dump(mode="json") for finding in board.findings],
-            "verdicts": [verdict.model_dump(mode="json") for verdict in board.verdicts],
-            "conflicts": board.conflicts,
-        },
-        "message": "仅生成预览，未执行外部写操作",
+        "dry_run": False,
+        "published": bool(result.get("published")),
+        "html_url": result.get("html_url"),
+        "review_id": result.get("review_id"),
+        "stats": result.get("stats"),
     }
 
 
@@ -273,7 +316,9 @@ def register_tools() -> None:
     ), run_tests)
     register(ToolSpec(
         name="post_review_comment",
-        description="报告完成后生成发布预览；需要真实外部写入时不要使用当前预览实现；默认 dry_run=True 并返回将发布内容。",
+        description="报告完成后把结果发到 GitHub PR；dry_run=True 只返回预览与评论计划，"
+                    "dry_run=False 才真正发评论（需要 GITHUB_TOKEN、GITHUB_REPOSITORY 与 PR 编号）；"
+                    "默认只发 major 及以上。",
         params=PostReviewCommentParams,
         risk="destructive",
         idempotent=True,

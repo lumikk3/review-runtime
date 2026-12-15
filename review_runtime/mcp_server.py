@@ -13,6 +13,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import review_runtime.tools  # noqa: F401  注册业务工具
 from review_runtime.models import Blackboard, RunState
 from review_runtime.runtime.errors import error_result
+from review_runtime.runtime.observability import emit_protocol, set_run_context
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import dispatch, schemas_for_role
 from review_runtime.tools.diff import ALL_ROLES
@@ -41,6 +43,7 @@ class Session:
     state: RunState
     store: ContentStore
     board: Blackboard = field(default_factory=Blackboard)
+    data_dir: Path | None = None
 
 
 def build_session(role: str, allow_write: bool, data_dir: str | Path) -> Session:
@@ -50,6 +53,7 @@ def build_session(role: str, allow_write: bool, data_dir: str | Path) -> Session
         allow_write=allow_write,
         state=RunState(run_id=f"mcp-{role}", phase="ACT"),
         store=ContentStore(directory / "mcp-content.sqlite3"),
+        data_dir=directory,
     )
 
 
@@ -88,6 +92,55 @@ def _tool_payload(result) -> dict:
 
 
 async def handle_message(message: Any, session: Session) -> dict | None:
+    """协议录制外壳：记录每个 JSON-RPC 请求/响应，再交给实际分发。"""
+    started = time.perf_counter()
+    if session.data_dir is not None:
+        set_run_context(session.state.run_id, session.data_dir)
+
+    method = message.get("method") if isinstance(message, dict) else None
+    request_id = message.get("id") if isinstance(message, dict) else None
+    params = message.get("params") if isinstance(message, dict) else None
+    tool_name = params.get("name") if isinstance(params, dict) else None
+
+    try:
+        response = await _handle_message_inner(message, session)
+    except Exception as exc:
+        emit_protocol(
+            protocol="mcp", direction="response", method=method,
+            request_id=request_id, tool=tool_name, role=session.role,
+            allow_write=session.allow_write, error_code="INTERNAL",
+            error=str(exc)[:1000],
+            latency_ms=round((time.perf_counter() - started) * 1000, 2),
+            data_dir=session.data_dir,
+        )
+        raise
+
+    error = (response or {}).get("error") if isinstance(response, dict) else None
+    result = (response or {}).get("result") if isinstance(response, dict) else None
+    emit_protocol(
+        protocol="mcp",
+        direction="notification" if response is None else "response",
+        method=method,
+        request_id=request_id,
+        tool=tool_name,
+        role=session.role,
+        allow_write=session.allow_write,
+        is_error=bool(error) or (
+            isinstance(result, dict) and result.get("isError")
+        ),
+        error_code=(error or {}).get("code") if isinstance(error, dict) else None,
+        error_message=(error or {}).get("message") if isinstance(error, dict) else None,
+        request=params,
+        response=result if method != "tools/list" else {
+            "tools": [t.get("name") for t in (result or {}).get("tools", [])]
+        },
+        latency_ms=round((time.perf_counter() - started) * 1000, 2),
+        data_dir=session.data_dir,
+    )
+    return response
+
+
+async def _handle_message_inner(message: Any, session: Session) -> dict | None:
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
         request_id = message.get("id") if isinstance(message, dict) else None
         return _error(request_id, -32600, "不是合法的 JSON-RPC 2.0 消息")

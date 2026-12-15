@@ -33,6 +33,7 @@ from review_runtime.runtime.context import (
     watermark,
 )
 from review_runtime.runtime.errors import classify, error_result
+from review_runtime.runtime.observability import set_run_context
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import dispatch, schemas_for_role
 from review_runtime.runtime.trace import TraceWriter
@@ -325,6 +326,7 @@ def _emit(trace: TraceWriter, state: RunState, *, input_tokens: int,
 async def run_review(diff: str, config: Config, client: LLMClient,
                      trace: TraceWriter) -> ReviewReport:
     run_id = _run_id(diff, config.group)
+    set_run_context(run_id, trace.data_dir)
     experiment = GROUP_CONFIGS[config.group]
     resumed = True
     try:

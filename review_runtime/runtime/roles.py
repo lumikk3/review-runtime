@@ -90,6 +90,18 @@ def _json_value(value: Any) -> Any:
     return value
 
 
+def _conflict_entry(value: Any) -> dict:
+    """模型可能把 conflict 写成字符串，或写成缺 finding_id 的字典，这里统一形状。"""
+    if isinstance(value, dict):
+        entry = dict(value)
+        if not entry.get("finding_id"):
+            entry["finding_id"] = str(
+                entry.get("id") or entry.get("type") or "unknown"
+            )
+        return entry
+    return {"finding_id": str(value)}
+
+
 def publish(board: Blackboard, key: str, value: Any,
             source: str, confidence: float, step: int) -> None:
     if key == "hunks":
@@ -106,7 +118,7 @@ def publish(board: Blackboard, key: str, value: Any,
     elif key == "verdict":
         board.verdicts.append(value)
     elif key == "conflict":
-        board.conflicts.append(value)
+        board.conflicts.append(_conflict_entry(value))
     fact = Fact(value=_json_value(value), source=source,
                 confidence=confidence, step=step)
     board.decisions.append("fact:" + json.dumps({

@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib import error, request
 
+from review_runtime.runtime.observability import emit_audit, set_run_context
+
 API_ROOT = "https://api.github.com"
 SEVERITY_RANK = {"nit": 0, "minor": 1, "major": 2, "blocker": 3}
 DEFAULT_MIN_SEVERITY = "major"
@@ -283,6 +285,12 @@ def publish_report(report: dict, *, repo: str, pr: int, token: str,
         "payload": payload,
     }
     if dry_run:
+        emit_audit(
+            action="github_publish",
+            decision="dry_run",
+            repo=repo, pr=pr, event=event,
+            planned_comments=len(comments), stats=stats,
+        )
         return result
     if not token.strip():
         raise PublishError("缺少 GitHub token：请设置 GITHUB_TOKEN 或传 --token。")
@@ -315,6 +323,13 @@ def publish_report(report: dict, *, repo: str, pr: int, token: str,
         "review_id": created.get("id"),
         "html_url": created.get("html_url"),
     })
+    emit_audit(
+        action="github_publish",
+        decision="published",
+        repo=repo, pr=pr, event=event,
+        planned_comments=len(comments), stats=stats,
+        review_id=created.get("id"), html_url=created.get("html_url"),
+    )
     return result
 
 
@@ -338,6 +353,16 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _data_dir_for(report_path: Path) -> Path:
+    """从 reports/review.json 向上找含 .review_data 的项目根。"""
+    resolved = report_path.resolve()
+    for parent in [resolved.parent, *resolved.parents[:4]]:
+        candidate = parent / ".review_data"
+        if candidate.is_dir():
+            return candidate
+    return resolved.parent / ".review_data"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     report_path = Path(args.report)
@@ -347,6 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
+        set_run_context(report.get("run_id", "unknown"), _data_dir_for(report_path))
         repo = resolve_repo(args.repo)
         pr = resolve_pr(args.pr)
         token = args.token or os.getenv("GITHUB_TOKEN", "")
@@ -358,6 +384,7 @@ def main(argv: list[str] | None = None) -> int:
             event=args.event,
         )
     except PublishError as exc:
+        emit_audit(action="github_publish", decision="error", error=str(exc)[:1000])
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False),
               file=sys.stderr)
         return 2

@@ -31,6 +31,17 @@ def is_duplicate(a: Finding, b: Finding) -> bool:
     ) or bool(a.rule_id and a.rule_id == b.rule_id and a.file == b.file)
 
 
+def _conflict_label(conflict: object) -> str:
+    """冲突条目可能是 dict，也可能是模型直接吐出来的字符串，这里统一取个可读标签。"""
+    if isinstance(conflict, dict):
+        for key in ("finding_id", "id", "type"):
+            value = conflict.get(key)
+            if value:
+                return str(value)
+        return "unknown"
+    return str(conflict)
+
+
 def _as_conflict_dict(item: object) -> dict:
     """ReviewReport 要求每个冲突都是字典，这里把模型吐出来的野数据兜住。"""
     if isinstance(item, dict):
@@ -41,17 +52,6 @@ def _as_conflict_dict(item: object) -> dict:
             )
         return entry
     return {"finding_id": str(item)}
-
-
-def _conflict_label(conflict: object) -> str:
-    """冲突条目可能是 dict，也可能是模型直接吐出来的字符串，这里统一取个可读标签。"""
-    if isinstance(conflict, dict):
-        for key in ("finding_id", "id", "type"):
-            value = conflict.get(key)
-            if value:
-                return str(value)
-        return "unknown"
-    return str(conflict)
 
 
 def _conflict(finding: Finding, verdicts: list[Verdict]) -> dict:
