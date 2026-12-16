@@ -270,7 +270,8 @@ def register_tools() -> None:
         description="开始评审时解析 unified diff 并写入黑板；非 unified diff 不要用；返回 Hunk 列表。",
         params=ParseDiffParams,
         risk="read",
-        idempotent=True,
+        # 解析会写黑板；缓存命中时不能跳过这次写操作，因此不做幂等缓存。
+        idempotent=False,
         allowed_roles=frozenset({"orchestrator"}),
     ), _parse_diff_tool)
     register(ToolSpec(

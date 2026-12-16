@@ -5,7 +5,7 @@ from pathlib import Path
 import review_runtime.tools  # noqa: F401
 from pydantic import BaseModel
 
-from review_runtime.models import Blackboard, RunState, ToolSpec
+from review_runtime.models import Blackboard, Hunk, RunState, ToolSpec
 from review_runtime.runtime.context import count_tokens
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import REGISTRY, dispatch, pack_result, register
@@ -107,6 +107,87 @@ async def test_idempotent_dispatch_uses_sqlite_across_steps_and_instances(tmp_pa
         assert calls == [1]
     finally:
         REGISTRY.pop("test_echo", None)
+
+
+async def test_idempotent_cache_is_scoped_to_run_and_board(tmp_path) -> None:
+    store = ContentStore(tmp_path / "store.sqlite3")
+    state = RunState(run_id="run-one", phase="ACT")
+    board_one = Blackboard(hunks=[
+        Hunk("h00", "a.py", 1, 1, ["x = 1"], [], []),
+    ])
+    board_two = Blackboard(hunks=[
+        Hunk("h00", "b.py", 2, 2, ["y = 2"], [], []),
+    ])
+
+    first = await dispatch(
+        "orchestrator", "list_hunks", {}, state, board_one, store
+    )
+    second = await dispatch(
+        "orchestrator", "list_hunks", {}, state, board_two, store
+    )
+
+    assert "a.py" in first.content
+    assert "b.py" in second.content
+    assert "a.py" not in second.content
+
+
+async def test_idempotent_finding_cache_does_not_drop_new_board(tmp_path) -> None:
+    store = ContentStore(tmp_path / "store.sqlite3")
+    args = finding_args()
+    board_one = Blackboard()
+    board_two = Blackboard()
+
+    await dispatch(
+        "security_auditor", "emit_finding", dict(args),
+        RunState(run_id="run-one", phase="ACT"), board_one, store,
+    )
+    await dispatch(
+        "security_auditor", "emit_finding", dict(args),
+        RunState(run_id="run-two", phase="ACT"), board_two, store,
+    )
+
+    assert len(board_one.findings) == 1
+    assert len(board_two.findings) == 1
+
+
+async def test_parse_diff_side_effect_is_not_cached(tmp_path) -> None:
+    store = ContentStore(tmp_path / "store.sqlite3")
+    state = RunState(run_id="run-parse", phase="ACT")
+    diff = FIXTURE.read_text(encoding="utf-8")
+    board_one = Blackboard()
+    board_two = Blackboard()
+
+    await dispatch("orchestrator", "parse_diff", {"diff": diff}, state, board_one, store)
+    await dispatch("orchestrator", "parse_diff", {"diff": diff}, state, board_two, store)
+
+    assert board_one.hunks
+    assert board_two.hunks
+
+
+async def test_dispatch_tool_exception_is_structured(tmp_path) -> None:
+    from review_runtime.runtime.errors import classify
+
+    state, board, store = setup_runtime(tmp_path)
+
+    class BoomParams(BaseModel):
+        value: str
+
+    async def boom(state, board, store, value):
+        raise RuntimeError(f"boom:{value}")
+
+    register(ToolSpec("test_boom", "test only", BoomParams, "read", False,
+                      frozenset({"bug_hunter"})), boom)
+    try:
+        result = await dispatch(
+            "bug_hunter", "test_boom", {"value": "x"}, state, board, store
+        )
+    finally:
+        REGISTRY.pop("test_boom", None)
+
+    assert result.ok is False
+    assert result.error["code"] == "INTERNAL"
+    assert result.error["retryable"] is False
+    assert classify("UNKNOWN_CODE").strategy == "blocked"
 
 
 async def test_dispatch_timeout_is_structured_and_not_cached(tmp_path) -> None:

@@ -230,7 +230,7 @@ def test_phase5_tool_specs_keep_contract() -> None:
     assert generate_spec.idempotent is True
     assert generate_spec.allowed_roles == frozenset({"orchestrator"})
     assert run_spec.risk == "write"
-    assert run_spec.idempotent is True
+    assert run_spec.idempotent is False
     assert run_spec.allowed_roles == frozenset({"orchestrator"})
     assert run_spec.timeout_s > 60.0
     assert len(REGISTRY) == 12

@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from review_runtime.config import CONCURRENCY, GROUP_CONFIGS, Config
-from review_runtime.llm import LLMClient, OpenAICompatibleClient
+from review_runtime.llm import LLMClient, LLMRequestError, OpenAICompatibleClient
 from review_runtime.models import (
     Blackboard,
     Fact,
@@ -116,7 +116,15 @@ def publish(board: Blackboard, key: str, value: Any,
         if not any(item.id == value.id for item in board.findings):
             board.findings.append(value)
     elif key == "verdict":
-        board.verdicts.append(value)
+        # 同一 finding 的完全重复 verdict 不再追加；不同结论（冲突）保留。
+        duplicate = any(
+            item.finding_id == value.finding_id
+            and item.status == value.status
+            and item.reason == value.reason
+            for item in board.verdicts
+        )
+        if not duplicate:
+            board.verdicts.append(value)
     elif key == "conflict":
         board.conflicts.append(_conflict_entry(value))
     fact = Fact(value=_json_value(value), source=source,
@@ -217,7 +225,7 @@ def _original_ref(board: Blackboard) -> str | None:
 
 async def _run_role(role: str, messages: list[Message], client: LLMClient,
                     trace: TraceWriter, board: Blackboard, store: ContentStore,
-                    parent: RunState) -> RunState:
+                    parent: RunState, ledger: list[int] | None = None) -> RunState:
     spec = ROLE_SPECS[role]
     state = RunState(
         run_id=parent.run_id,
@@ -227,12 +235,28 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
         actor_role=role,
     )
     for step in range(1, spec.max_steps + 1):
+        if ledger is not None and ledger[0] >= parent.token_budget:
+            state.stop_reason = "budget_exceeded"
+            break
         state.step = step
         state.phase = "PLAN"
         started = time.perf_counter()
-        response = await client.generate(messages, schemas_for_role(role))
+        try:
+            response = await client.generate(messages, schemas_for_role(role))
+        except LLMRequestError as exc:
+            state.stop_reason = "blocked"
+            board.conflicts.append({
+                "finding_id": f"role_error:{role}",
+                "status": "needs_human",
+                "role": role,
+                "error": f"{exc.code}: {exc.message}"[:500],
+            })
+            state.phase = "FAILED"
+            break
         trace.record_response(state.run_id, step, role, response)
         state.used_tokens += response.input_tokens + response.output_tokens
+        if ledger is not None:
+            ledger[0] += response.input_tokens + response.output_tokens
         _append_response(messages, response, step)
         tool_name = None
         args_hash = None
@@ -280,8 +304,33 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
             budget_level=level,
             context_watermark=current_watermark,
         ))
+        def _record_summary(response, latency_ms: float) -> None:
+            tokens = response.input_tokens + response.output_tokens
+            state.used_tokens += tokens
+            if ledger is not None:
+                ledger[0] += tokens
+            trace.record_response(
+                state.run_id, state.step, "summarizer", response
+            )
+            trace.emit(TraceEvent(
+                step=state.step,
+                run_id=state.run_id,
+                role="summarizer",
+                phase=state.phase,
+                input_tokens=response.input_tokens,
+                output_tokens=response.output_tokens,
+                tool=None,
+                args_hash=None,
+                result_size=0,
+                latency_ms=latency_ms,
+                error_code=None,
+                budget_level=level,
+                context_watermark=current_watermark,
+            ))
+
         messages[:] = await apply_budget(
-            messages, state.token_budget, store, client
+            messages, state.token_budget, store, client,
+            on_response=_record_summary,
         )
         if stop_after_observe or level == "overflow":
             break
@@ -296,23 +345,38 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
 
     semaphore = asyncio.Semaphore(CONCURRENCY)
     histories: dict[str, list[Message]] = {}
+    ledger = [state.used_tokens]  # 多角色共享的 token 账本，含父运行已消耗部分
 
-    async def bounded(role: str) -> RunState:
+    async def bounded(role: str) -> RunState | Exception:
         async with semaphore:
-            messages = reviewer_messages(role, diff)
-            reviewer_state = await _run_role(
-                role, messages, client, trace, board, store, state
-            )
-            histories[role] = list(messages)
-            return reviewer_state
+            try:
+                messages = reviewer_messages(role, diff)
+                reviewer_state = await _run_role(
+                    role, messages, client, trace, board, store, state,
+                    ledger=ledger,
+                )
+                histories[role] = list(messages)
+                return reviewer_state
+            except Exception as exc:  # 单个角色失败不拖垮整组
+                return exc
 
-    reviewer_states = await asyncio.gather(
+    reviewer_results = await asyncio.gather(
         *(bounded(role) for role in _REVIEWER_ROLES)
     )
-    for reviewer_state in reviewer_states:
-        state.used_tokens += reviewer_state.used_tokens
-        state.context_peak = max(state.context_peak, reviewer_state.context_peak)
-        state.step += reviewer_state.step
+    for role, result in zip(_REVIEWER_ROLES, reviewer_results):
+        if isinstance(result, Exception):
+            board.conflicts.append({
+                "finding_id": f"missing_role:{role}",
+                "status": "needs_human",
+                "role": role,
+                "error": f"{type(result).__name__}: {result}"[:500],
+            })
+            continue
+        state.used_tokens += result.used_tokens
+        state.context_peak = max(state.context_peak, result.context_peak)
+        state.step += result.step
+    if ledger[0] >= state.token_budget:
+        state.stop_reason = "budget_exceeded"
 
     ref_id = _original_ref(board)
     if ref_id is None:
@@ -330,6 +394,8 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
         if wrap is not None:
             verifier_client = wrap(verifier_client)
     for finding in list(board.findings):
+        if ledger[0] >= state.token_budget:
+            break
         original = await dispatch(
             "verifier", "fetch_original", {"ref_id": ref_id}, state, board, store
         )
@@ -348,19 +414,36 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
         messages = verifier_messages(
             finding, original.content, reviewer_thought=reviewer_thought
         )
-        verifier_state = await _run_role(
-            "verifier", messages, verifier_client, trace, board, store, state
-        )
+        try:
+            verifier_state = await _run_role(
+                "verifier", messages, verifier_client, trace, board, store,
+                state, ledger=ledger,
+            )
+        except Exception as exc:
+            board.conflicts.append({
+                "finding_id": finding.id,
+                "status": "needs_human",
+                "role": "verifier",
+                "error": f"{type(exc).__name__}: {exc}"[:500],
+            })
+            continue
         state.used_tokens += verifier_state.used_tokens
         state.context_peak = max(state.context_peak, verifier_state.context_peak)
         state.step += verifier_state.step
 
-    board.findings[:], board.conflicts[:] = resolve_conflicts(
+    # 保留缺失角色/verifier 异常产生的 conflict，再并入冲突裁决结果。
+    manual_conflicts = list(board.conflicts)
+    resolved_findings, detected_conflicts = resolve_conflicts(
         board.findings, board.verdicts
     )
+    board.findings[:] = resolved_findings
+    board.conflicts[:] = manual_conflicts
+    for conflict in detected_conflicts:
+        if conflict not in board.conflicts:
+            board.conflicts.append(conflict)
     if _COMPLETE_DECISION not in board.decisions:
         board.decisions.append(_COMPLETE_DECISION)
-    if state.used_tokens >= state.token_budget:
+    if ledger[0] >= state.token_budget:
         state.stop_reason = "budget_exceeded"
         state.phase = "FAILED"
     else:

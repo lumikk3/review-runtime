@@ -337,7 +337,7 @@ async def test_group_a_skips_active_budget_and_group_b_enables_it(
     diff = FIXTURE.read_text(encoding="utf-8")
     calls = []
 
-    async def tracked_budget(messages, budget, store, client):
+    async def tracked_budget(messages, budget, store, client, on_response=None):
         calls.append((budget, len(messages)))
         return list(messages)
 

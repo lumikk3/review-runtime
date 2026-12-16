@@ -217,8 +217,25 @@ async def run_tests(test_path: str, state: RunState,
     draft = None
     temporary = None
     if candidate.is_file():
-        directory = candidate.parent.resolve()
-        filename = candidate.name
+        resolved = candidate.resolve()
+        allowed_roots = {
+            Path.cwd().resolve(),
+            Path(tempfile.gettempdir()).resolve(),
+        }
+        if not any(resolved.is_relative_to(root) for root in allowed_roots):
+            return error_result(
+                "PERMISSION_DENIED",
+                f"test_path={test_path!r} 不在项目目录或临时目录内",
+                "只允许运行项目内或当前进程临时目录中的测试文件",
+            )
+        if resolved.suffix != ".py":
+            return error_result(
+                "INVALID_ARG",
+                f"test_path={test_path!r} 不是 .py 文件",
+                "提供 pytest 可收集的 Python 测试文件",
+            )
+        directory = resolved.parent
+        filename = resolved.name
     else:
         draft = store.get(test_path)
         if draft is None:
@@ -310,7 +327,8 @@ def register_tools() -> None:
         description="需要执行已生成草稿或指定测试文件时使用；仅在 Docker 沙箱内只读挂载、无网络运行；运行前由运行时挂起为 NEEDS_HUMAN；返回结构化沙箱结果。",
         params=RunTestsParams,
         risk="write",
-        idempotent=True,
+        # 测试文件内容可能变化，缓存旧结果会误导修复判断，因此不缓存。
+        idempotent=False,
         allowed_roles=frozenset({"orchestrator"}),
         timeout_s=SANDBOX_TIMEOUT_S + 5.0,
     ), run_tests)

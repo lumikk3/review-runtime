@@ -1,9 +1,10 @@
 # STATUS
 current_phase: 5.5
 phase_status: passed
-last_verified_at: 2026-12-12T22:54:52+08:00
+last_verified_at: 2026-12-17T00:00:00+08:00
 
 ## completed
+- review-fix: 修复幂等缓存跨 run 串数据（op_id 加 run_id + board 指纹）、摘要调用写入 trace/token、多角色按 role 回放、多角色共享预算与异常隔离、metrics 改用最终 report、CI 指标 None 断言、真实数据集默认重跑、LLM 重试/错误结构化、run_tests 路径限制、.gitattributes/.gitignore/包元数据；151 tests passed
 - phase0: scaffold + models + llm + trace + store (commit 4b2522f)
 - phase1: context budget + tool dispatch + business tools (commit a1dc509)
 - phase2: loop control + error recovery + fault matrix (commit 77e3047)

@@ -12,10 +12,10 @@ from __future__ import annotations
 import csv
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 MAX_STR_CHARS = 20_000
 MAX_RECORDS_PER_RUN = 3_000
@@ -644,7 +644,6 @@ def scan_root(label: str, root: Path) -> dict[str, Any]:
             run["report"] = None
 
     # 没有 trace、但有最终报告的 run 也展示（例如只保留了 CI 产物）
-    traced_ids = {run["id"] for run in runs}
     for run_id, report in reports_by_id.items():
         data = report["data"]
         if not isinstance(data, dict) or "findings" not in data:

@@ -72,8 +72,18 @@ class TraceWriter:
             stream.write(line + "\n")
 
     def _records(self, run_id: str) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
         with self._path(run_id).open("r", encoding="utf-8") as stream:
-            return [json.loads(line) for line in stream if line.strip()]
+            for line in stream:
+                if not line.strip():
+                    continue
+                try:
+                    records.append(json.loads(line))
+                except json.JSONDecodeError:
+                    # 进程被中断时最后一行可能只写了一半；跳过坏行，
+                    # 从之前的 checkpoint 恢复，而不是让整次恢复崩掉。
+                    continue
+        return records
 
     def _index_event(self, event: TraceEvent, payload: str) -> None:
         with closing(sqlite3.connect(self.db_path)) as connection, connection:
@@ -137,6 +147,26 @@ class TraceWriter:
         records.sort(key=lambda item: (item[1]["step"], item[0]))
         return [LLMResponse(**record["response"]) for _, record in records]
 
+    def responses_by_role(self, run_id: str) -> dict[str, list[LLMResponse]]:
+        """按记录顺序返回每个角色的响应队列，用于多角色回放。
+
+        多角色（D/Dprime）中每个角色的 step 都从 1 开始，按全局 step
+        排序会把不同角色的响应交错；ReplayClient 需要按 role 分别消费。
+        """
+        from review_runtime.llm import LLMResponse
+
+        queues: dict[str, list[LLMResponse]] = {}
+        for record in self._records(run_id):
+            if record.get("type") != "llm_response":
+                continue
+            if record.get("run_id") != run_id:
+                continue
+            role = record.get("role") or "orchestrator"
+            queues.setdefault(role, []).append(
+                LLMResponse(**record["response"])
+            )
+        return queues
+
     def resume(self, run_id: str) -> tuple[RunState, Blackboard]:
         checkpoints = [
             record for record in self._records(run_id)
@@ -180,7 +210,10 @@ class TraceWriter:
                 for line in stream:
                     if not line.strip():
                         continue
-                    record = json.loads(line)
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
                     if record.get("type") != "trace_event":
                         continue
                     event = record["event"]

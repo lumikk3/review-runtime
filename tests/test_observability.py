@@ -53,7 +53,7 @@ def test_dispatch_permission_denied_audits_allowed_roles(tmp_path):
 
 
 def test_context_soft_summarize_emits_event(tmp_path, monkeypatch):
-    async def fake_summarize(content, step, ref_id, client):
+    async def fake_summarize(content, step, ref_id, client, on_response=None):
         return f"[summary step={step}] 压缩后 ref_id={ref_id}"
 
     monkeypatch.setattr(context_mod, "should_summarize", lambda size: True)

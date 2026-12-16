@@ -32,7 +32,7 @@ jobs:
       - name: Install package
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .
+          python -m pip install -e ".[dev]"
       - name: Run tests
         run: python -m pytest -q
 
@@ -54,7 +54,7 @@ jobs:
       - name: Install package
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .
+          python -m pip install -e ".[dev]"
       - name: Build sandbox image
         run: docker build -t review-runtime-sandbox:py312 -f docker/sandbox.Dockerfile docker
       - name: Run real container smoke
@@ -107,7 +107,7 @@ jobs:
       - name: Install package
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .
+          python -m pip install -e ".[dev]"
       - name: CLI review (replay)
         env:
           WORK: ${{ runner.temp }}
@@ -143,7 +143,10 @@ jobs:
               missing = expected - set(run["metrics"])
               assert not missing, (run["run_id"], missing)
               for key in expected:
-                  assert isinstance(run["metrics"][key], float), (run["run_id"], key)
+                  value = run["metrics"][key]
+                  assert value is None or isinstance(value, float), (
+                      run["run_id"], key, value
+                  )
           print("metrics ok:", len(result["runs"]), "runs")
           PY
       - name: Upload smoke reports

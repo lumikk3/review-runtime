@@ -2,7 +2,13 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
+.build/
+build/
+dist/
 .review_data/
 traces/
 reports/
+.screenshots/
+.trae-html-share-packages/
 *.local.env

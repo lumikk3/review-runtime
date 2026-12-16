@@ -38,7 +38,7 @@ SQLite 仅保存 ContentStore 与 trace 索引，不替代 JSONL 事实来源。
 需要 Python 3.11+。
 
 ```bash
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 python -m pytest -q
 python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
 ```
@@ -72,7 +72,7 @@ python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset evals/fi
 python -m review_runtime.evals.metrics --from-trace traces/
 ```
 
-runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.json` 写入 `reports/`；可用 `--trace-dir` 修改 trace 目录。显式使用三条 `sample.yaml` 乘五组共 15 个 run；默认 `dataset.yaml` 的 12 条分层样例乘五组共 60 个 run。样例响应来自静态回放文件，不读取 labels 生成 finding。样例与真实客户端统一以 `sha256(messages + tools)` 为键，将 LLM JSON 响应落盘到每次 run 的 `llm_cache/`；后续运行默认命中缓存，不重复调用客户端。
+runner 默认把独立 JSONL 写入 `traces/`，把单次报告与 `experiments.json` 写入 `reports/`；可用 `--trace-dir` 修改 trace 目录。默认每次重新运行并清理旧 trace；需要复用已有结果时显式加 `--resume`，避免改了 prompt/工具后静默复用旧数据。显式使用三条 `sample.yaml` 乘五组共 15 个 run；默认 `dataset.yaml` 的 12 条分层样例乘五组共 60 个 run。样例响应来自静态回放文件，不读取 labels 生成 finding。样例与真实客户端统一以 `sha256(messages + tools)` 为键，将 LLM JSON 响应落盘到每次 run 的 `llm_cache/`；后续运行默认命中缓存，不重复调用客户端。
 
 **样例输出显式标注「样例数据，非真实评测结果」。这些数值只能证明跑批和计算链路可运行，不能作为真实模型效果或简历指标。**
 
@@ -105,7 +105,7 @@ D 的两名审查者分别提交了同一定位、不同 author_role 的 finding
 
 `review_runtime/evals/dataset.yaml` 内置 12 条分层合成样例：9 条正例覆盖 bug/security/performance/style，3 条负例覆盖安全修复与空值保护。每条 label 都经测试确认落在对应文件的新增行上；默认五组运行产生 60 条独立 trace，覆盖九项指标的正例、负例和零分母路径。静态回放定义单独保存在 `sample_replays.json`，不会读取或推导 labels。
 
-这些样例使指标计算具有可重复的分层验收输入，**仍不构成真实 PR 上的统计显著性或模型质量结论**。真实 PR 与人工标注由使用者通过外部数据集提供，项目不会自动抓取或为了改善分数修改标注。外部数据集为空或缺失时，加载器回退到 `evals/fixtures/sample.yaml` 的三条合成冒烟样例。
+这些样例使指标计算具有可重复的分层验收输入，**仍不构成真实 PR 上的统计显著性或模型质量结论**。真实 PR 与人工标注由使用者通过外部数据集提供，项目不会自动抓取或为了改善分数修改标注。显式传入的 `--dataset` 路径不存在时直接报错；只有未传数据集或数据集为空时才回退到 `evals/fixtures/sample.yaml` 的三条合成冒烟样例，后者会打印警告。
 
 ```yaml
 cases:
@@ -138,7 +138,7 @@ cases:
 | `latency_p95_ms` | 每步 wall time 的 nearest-rank P95 |
 | `stuck_or_overflow_events` | 终态 `stop_reason` 为 `stuck` 或 `budget_exceeded` 的运行数 |
 
-命中必须同时满足：文件相同、类别相同、闭区间 IoU **严格大于 0.50**。不使用 LLM 或 embedding 打分。零分母返回 `0.0`。
+命中必须同时满足：文件相同、类别相同、闭区间 IoU **严格大于 0.50**。不使用 LLM 或 embedding 打分。零分母或指标不适用（例如负例的 recall、没有输出 finding 的 precision）返回 `null`，不要当成 0 分；`group_summaries` 会在求平均时跳过 `null`。
 
 成本常量采用 `gpt-4o-mini` 的显式假设：输入 `$0.15 / 1M tokens`，输出 `$0.60 / 1M tokens`。更换模型时必须同步调整单价，不能把该成本用于其他模型的真实账单。
 
@@ -254,7 +254,7 @@ python -m review_runtime.a2a --method tasks/get --request get-params.json --data
 
 `.github/workflows/ci.yml` 三个 job，都在 `LLM_API_KEY` 为空的环境下运行，只走回放，不在 CI 调用付费模型：
 
-- `test`：Python 3.11 / 3.12 矩阵，`pip install -e .` 后跑全量 `python -m pytest -q`。
+- `test`：Python 3.11 / 3.12 矩阵，`pip install -e ".[dev]"` 后跑全量 `python -m pytest -q`。
 - `sandbox`：构建 `docker/sandbox.Dockerfile`，通过运行时真实执行一个容器内 pytest smoke；仅在 master/main push 时登录 GHCR 并发布已通过 smoke 的 `py312` 与 `sha-<commit>` 标签，PR 不发布。
 - `smoke`：先跑一次 CLI 回放评审并断言 `reports/review.json` 的 `run_id` 与 `stop_reason`；再用 runner 跑 A/B/C/D/Dprime 五组样例，调用 metrics 并断言每个 run 的九个指标 key 都存在且为 `float`；最后上传 `reports/` 工件（`if: always()`）。
 

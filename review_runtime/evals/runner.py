@@ -20,7 +20,7 @@ from review_runtime.evals.metrics import (
     load_cases,
     resolve_diff,
 )
-from review_runtime.llm import LLMClient, LLMResponse, create_client
+from review_runtime.llm import LLMClient, LLMResponse, create_client, infer_role
 from review_runtime.models import Finding, Message, ReviewReport
 from review_runtime.runtime.loop import _run_id, run_review
 from review_runtime.runtime.trace import TraceWriter
@@ -69,17 +69,7 @@ class FixtureReplayClient:
 
     @staticmethod
     def _role(messages: list[Message], tools: list[dict]) -> str:
-        names = {item["function"]["name"] for item in tools}
-        if "verify_finding" in names:
-            return "verifier"
-        if "parse_diff" in names:
-            return "orchestrator"
-        system = messages[0].content
-        if "Security Auditor" in system:
-            return "security_auditor"
-        if "Style/Perf Auditor" in system:
-            return "style_perf_auditor"
-        return "bug_hunter"
+        return infer_role(messages, tools)
 
     def _render(self, value: Any) -> Any:
         if isinstance(value, dict):
@@ -250,7 +240,8 @@ def _group_summaries(runs: list[dict]) -> dict[str, dict[str, Any]]:
 
 def run_experiments(groups: tuple[str, ...], dataset: str | None,
                     out: str | Path = "reports/",
-                    trace_dir: str | Path = "traces/") -> dict:
+                    trace_dir: str | Path = "traces/",
+                    resume: bool = False) -> dict:
     cases, dataset_path, is_sample = load_cases(dataset)
     output = Path(out)
     traces = Path(trace_dir)
@@ -264,13 +255,18 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
         for group in groups:
             run_id = _run_id(diff, group)
             trace_path = traces / f"{run_id}.jsonl"
-            if is_sample:
-                trace_path.unlink(missing_ok=True)
             data_dir = output / ".data" / run_id
-            if is_sample:
+            fresh = is_sample or not resume
+            if fresh:
+                # 真实数据集默认不继承旧 trace：改了 prompt/工具/模型后
+                # run_id 不变，静默复用旧结果会让 experiments.json 失真。
+                trace_path.unlink(missing_ok=True)
                 data_dir.mkdir(parents=True, exist_ok=True)
                 for filename in ("content.sqlite3", "trace_index.sqlite3"):
                     (data_dir / filename).unlink(missing_ok=True)
+                # LLM 磁盘缓存键只含 messages+tools，不包含模型名；换模型
+                # 后必须清掉，否则会继续用旧模型响应。
+                shutil.rmtree(data_dir / "llm_cache", ignore_errors=True)
             trace = TraceWriter(data_dir=data_dir, trace_dir=traces)
             if is_sample:
                 base_client: LLMClient = FixtureReplayClient(
@@ -281,10 +277,14 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
                     run_id, data_dir=data_dir, trace_dir=traces
                 )
             client = DiskCachingClient(base_client, data_dir / "llm_cache")
-            asyncio.run(run_review(diff, Config(group=group), client, trace))
+            report = asyncio.run(
+                run_review(diff, Config(group=group), client, trace)
+            )
             events = trace.events(run_id)
             state, board = trace.resume(run_id)
-            attach_run_snapshot(events, state, board)
+            attach_run_snapshot(
+                events, state, board, report.findings, report.verdicts
+            )
             metrics = compute_metrics(
                 events,
                 case["labels"],
@@ -331,12 +331,18 @@ def main() -> None:
     parser.add_argument("--dataset")
     parser.add_argument("--out", default="reports/")
     parser.add_argument("--trace-dir", default="traces/")
+    parser.add_argument(
+        "--resume", action="store_true",
+        help="复用已有 trace/内容库（默认每次重新跑，避免静默复用旧结果）",
+    )
     args = parser.parse_args()
     groups = tuple(item.strip() for item in args.groups.split(",") if item.strip())
     unknown = set(groups) - set(GROUP_CONFIGS)
     if not groups or unknown or len(set(groups)) != len(groups):
         parser.error(f"groups 必须是不重复的实验组名称，收到：{args.groups}")
-    result = run_experiments(groups, args.dataset, args.out, args.trace_dir)
+    result = run_experiments(
+        groups, args.dataset, args.out, args.trace_dir, resume=args.resume
+    )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

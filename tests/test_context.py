@@ -52,6 +52,26 @@ async def test_normal_budget_does_not_call_llm(tmp_path) -> None:
     assert client.calls == []
 
 
+async def test_soft_budget_reports_summary_usage(tmp_path) -> None:
+    store = ContentStore(tmp_path / "db")
+    client = SummaryClient()
+    captured = []
+
+    large = message("observation", 1301, content="large original")
+    result = await apply_budget(
+        [large], 1500, store, client,
+        on_response=lambda response, latency: captured.append(
+            (response, latency)
+        ),
+    )
+
+    assert len(client.calls) == 1
+    assert len(captured) == 1
+    assert captured[0][0].content == "保留关键证据的压缩摘要"
+    assert captured[0][1] >= 0.0
+    assert len(result) == 1 and result[0].kind == "observation"
+
+
 async def test_soft_budget_compresses_only_large_observations(tmp_path) -> None:
     store = ContentStore(tmp_path / "db")
     client = SummaryClient()

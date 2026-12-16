@@ -122,12 +122,23 @@ def load_dataset(path: str | Path = DEFAULT_DATASET) -> list[dict]:
 
 
 def load_cases(path: str | Path | None = None) -> tuple[list[dict], Path, bool]:
-    try:
-        resolved = _resolve_file(path or DEFAULT_DATASET)
-    except FileNotFoundError:
-        resolved = _resolve_file(SAMPLE_DATASET)
+    if path is not None:
+        # 显式传入的路径不存在时直接报错，避免 --dataset 拼错后静默评测样例数据。
+        resolved = _resolve_file(path)
+    else:
+        try:
+            resolved = _resolve_file(DEFAULT_DATASET)
+        except FileNotFoundError:
+            resolved = _resolve_file(SAMPLE_DATASET)
     cases = load_dataset(resolved)
     if not cases:
+        import warnings
+
+        warnings.warn(
+            "数据集没有 case，回退到内置 sample.yaml；"
+            "这通常意味着数据集文件没有写内容。",
+            stacklevel=2,
+        )
         resolved = _resolve_file(SAMPLE_DATASET)
         cases = load_dataset(resolved)
     is_sample = resolved.resolve() in {
@@ -137,15 +148,21 @@ def load_cases(path: str | Path | None = None) -> tuple[list[dict], Path, bool]:
 
 
 def attach_run_snapshot(events: list[TraceEvent], state: RunState,
-                        board: Blackboard) -> None:
+                        board: Blackboard,
+                        findings: list[Finding] | None = None,
+                        verdicts: list[Verdict] | None = None) -> None:
     if not events:
         return
+    # 指标必须以最终 report 为准：report 会按 IoU 去重、丢弃 refuted、
+    # 降级低置信度；直接用原始 board 会高估 finding_count/误报率。
+    final_findings = board.findings if findings is None else findings
+    final_verdicts = board.verdicts if verdicts is None else verdicts
     # TraceEvent 契约保持不变；终态事实只附加到同一 trace 的最后一个事件。
     events[-1].findings = [
-        finding.model_dump(mode="json") for finding in board.findings
+        finding.model_dump(mode="json") for finding in final_findings
     ]
     events[-1].verdicts = [
-        verdict.model_dump(mode="json") for verdict in board.verdicts
+        verdict.model_dump(mode="json") for verdict in final_verdicts
     ]
     events[-1].stop_reason = state.stop_reason
     events[-1].context_peak = state.context_peak
@@ -280,10 +297,14 @@ def compute_metrics(
 
 
 def _events_from_trace(path: Path) -> tuple[list[TraceEvent], str]:
-    records = [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    records = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
     events = [
         TraceEvent(**record["event"]) for record in records
         if record.get("type") == "trace_event"
@@ -303,7 +324,10 @@ def _events_from_trace(path: Path) -> tuple[list[TraceEvent], str]:
         decisions=board_data["decisions"],
         conflicts=board_data["conflicts"],
     )
-    attach_run_snapshot(events, state, board)
+    from review_runtime.aggregation.report import resolve_conflicts
+
+    resolved, _ = resolve_conflicts(board.findings, board.verdicts)
+    attach_run_snapshot(events, state, board, resolved, board.verdicts)
     return events, state.run_id
 
 

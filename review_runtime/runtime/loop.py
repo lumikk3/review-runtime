@@ -17,7 +17,7 @@ from review_runtime.config import (
     Config,
     STUCK_WINDOW,
 )
-from review_runtime.llm import LLMClient, LLMResponse
+from review_runtime.llm import LLMClient, LLMRequestError, LLMResponse
 from review_runtime.models import (
     Blackboard,
     Message,
@@ -388,9 +388,25 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             if _pending_tools(board):
                 state.phase = "ACT"
             else:
-                response = await client.generate(
-                    messages, schemas_for_role("orchestrator")
-                )
+                try:
+                    response = await client.generate(
+                        messages, schemas_for_role("orchestrator")
+                    )
+                except LLMRequestError as exc:
+                    state.stop_reason = "blocked"
+                    state.phase = "FAILED"
+                    board.decisions.append(
+                        "last_error:"
+                        + json.dumps({
+                            "code": exc.code,
+                            "retryable": exc.code not in {"PERMISSION_DENIED"},
+                            "message": exc.message,
+                        }, ensure_ascii=False, sort_keys=True)
+                    )
+                    trace.checkpoint(state, board)
+                    return _build_report(
+                        state, board, config.group, "blocked"
+                    )
                 trace.record_response(
                     state.run_id, state.step, "orchestrator", response
                 )
@@ -515,8 +531,31 @@ async def run_review(diff: str, config: Config, client: LLMClient,
         )
         _set_budget_level(board, level)
         if experiment["context_budget"]:
+            def _record_summary(response: LLMResponse, latency_ms: float) -> None:
+                tokens = response.input_tokens + response.output_tokens
+                state.used_tokens += tokens
+                trace.record_response(
+                    state.run_id, state.step, "summarizer", response
+                )
+                trace.emit(TraceEvent(
+                    step=state.step,
+                    run_id=state.run_id,
+                    role="summarizer",
+                    phase=state.phase,
+                    input_tokens=response.input_tokens,
+                    output_tokens=response.output_tokens,
+                    tool=None,
+                    args_hash=None,
+                    result_size=0,
+                    latency_ms=latency_ms,
+                    error_code=None,
+                    budget_level=level,
+                    context_watermark=current_watermark,
+                ))
+
             messages = await apply_budget(
-                messages, state.token_budget, store, client
+                messages, state.token_budget, store, client,
+                on_response=_record_summary,
             )
         reason = check_termination(state, board)
         if reason is not None:

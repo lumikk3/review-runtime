@@ -18,11 +18,15 @@ RECOVERY = {
     "PERMISSION_DENIED": Recovery("blocked", 0),
     "DIFF_UNPARSABLE": Recovery("blocked", 0),
     "NOT_FOUND": Recovery("feed_back", 1),
+    # 未预期的工具/运行时异常：不重试，但保持结构化返回，避免整次评审崩溃。
+    "INTERNAL": Recovery("blocked", 0),
 }
+
+_DEFAULT_RECOVERY = Recovery("blocked", 0)
 
 
 def classify(code: str) -> Recovery:
-    return RECOVERY[code]
+    return RECOVERY.get(code, _DEFAULT_RECOVERY)
 
 
 def error_result(code: str, message: str, hint: str) -> ToolResult:

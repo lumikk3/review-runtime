@@ -70,7 +70,7 @@ cd C:\Users\ASUS\Documents\Trae-CN\temp_20261212_01
 ### 3. 安装项目（只需一次）
 
 ```bash
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 ```
 
 这条命令会把项目装成“可编辑模式”，之后你改代码不用重新安装。看到 `Successfully installed review-runtime` 就成功了。
@@ -321,7 +321,7 @@ python -m review_runtime.evals.faults --all
 
 ```bash
 # 安装
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 
 # 自检
 python -m pytest -q

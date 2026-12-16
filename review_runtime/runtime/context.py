@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from functools import lru_cache
+import time
+from typing import Callable
 
 import tiktoken
 
@@ -15,7 +17,7 @@ from review_runtime.config import (
     WATERMARK_OVERFLOW,
     WATERMARK_SOFT,
 )
-from review_runtime.llm import LLMClient
+from review_runtime.llm import LLMClient, LLMResponse
 from review_runtime.models import Message
 from review_runtime.runtime.observability import emit_context
 from review_runtime.runtime.store import ContentStore
@@ -54,7 +56,9 @@ def _is_pinned(message: Message) -> bool:
 
 
 async def _summarize(content: str, step: int, ref_id: str,
-                     client: LLMClient) -> str:
+                     client: LLMClient,
+                     on_response: Callable[[LLMResponse, float], None] | None = None
+                     ) -> str:
     instruction = Message(
         role="system",
         content=(
@@ -73,7 +77,13 @@ async def _summarize(content: str, step: int, ref_id: str,
         kind="observation",
         step=step,
     )
+    started = time.perf_counter()
     response = await client.generate([instruction, source], [])
+    latency_ms = (time.perf_counter() - started) * 1000
+    if on_response is not None:
+        # 摘要调用也是真实 LLM 调用：交给调用方写 trace、累加 token，
+        # 否则预算与 cumulative_tokens 会系统性偏小，回放也会失步。
+        on_response(response, latency_ms)
     summary = (response.content or content).strip()
     prefix = f"[summary step={step}] "
     suffix = f"\nref_id={ref_id}"
@@ -82,7 +92,9 @@ async def _summarize(content: str, step: int, ref_id: str,
 
 
 async def apply_budget(messages: list[Message], budget: int,
-                       store: ContentStore, client: LLMClient) -> list[Message]:
+                       store: ContentStore, client: LLMClient,
+                       on_response: Callable[[LLMResponse, float], None] | None = None
+                       ) -> list[Message]:
     level = budget_level(messages, budget)
     if level == "normal":
         return list(messages)
@@ -99,7 +111,8 @@ async def apply_budget(messages: list[Message], budget: int,
                 ref_id = store.put(message.content)
                 ref_ids.append(ref_id)
                 content = await _summarize(
-                    message.content, message.step, ref_id, client
+                    message.content, message.step, ref_id, client,
+                    on_response=on_response,
                 )
                 compressed.append(replace(
                     message,
@@ -135,7 +148,9 @@ async def apply_budget(messages: list[Message], budget: int,
             for index in sorted(old_indices)
         )
         ref_id = store.put(original)
-        content = await _summarize(original, latest_step, ref_id, client)
+        content = await _summarize(
+            original, latest_step, ref_id, client, on_response=on_response
+        )
         summary = Message(
             role="assistant",
             content=content,
