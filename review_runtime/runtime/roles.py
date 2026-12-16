@@ -8,7 +8,7 @@ import shutil
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -18,6 +18,7 @@ from review_runtime.models import (
     Blackboard,
     Fact,
     Finding,
+    Kind,
     Message,
     ReviewReport,
     RunState,
@@ -141,7 +142,10 @@ def _prompt(role: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _message(role: str, content: str, kind: str, step: int = 0) -> Message:
+def _message(
+    role: Literal["system", "user", "assistant", "tool"],
+    content: str, kind: Kind, step: int = 0,
+) -> Message:
     return Message(
         role=role,
         content=content,
@@ -165,7 +169,7 @@ def reviewer_messages(role: str, diff: str) -> list[Message]:
         )
     else:
         task = "审查 unified diff，并通过允许的工具提交有证据的 finding"
-    payload = {"task": task, "diff": diff}
+    payload: dict[str, Any] = {"task": task, "diff": diff}
     if role != "orchestrator":
         payload["available_checkers"] = available_checkers()
     goal = json.dumps(payload, ensure_ascii=False, sort_keys=True)
@@ -269,7 +273,7 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
             for call in response.tool_calls:
                 tool_name = call["name"]
                 args_hash = hashlib.sha256(
-                    f"{tool_name}:{json.dumps(call['args'], sort_keys=True)}".encode("utf-8")
+                    f"{tool_name}:{json.dumps(call['args'], sort_keys=True)}".encode()
                 ).hexdigest()[:16]
                 result = await dispatch(
                     role, tool_name, call["args"], state, board, store
@@ -304,7 +308,10 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
             budget_level=level,
             context_watermark=current_watermark,
         ))
-        def _record_summary(response, latency_ms: float) -> None:
+        def _record_summary(
+            response, latency_ms: float,
+            level: str = level, current_watermark: float = current_watermark,
+        ) -> None:
             tokens = response.input_tokens + response.output_tokens
             state.used_tokens += tokens
             if ledger is not None:
@@ -363,7 +370,7 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
     reviewer_results = await asyncio.gather(
         *(bounded(role) for role in _REVIEWER_ROLES)
     )
-    for role, result in zip(_REVIEWER_ROLES, reviewer_results):
+    for role, result in zip(_REVIEWER_ROLES, reviewer_results, strict=True):
         if isinstance(result, Exception):
             board.conflicts.append({
                 "finding_id": f"missing_role:{role}",

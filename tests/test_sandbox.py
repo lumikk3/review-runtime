@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 import review_runtime.tools  # noqa: F401
-
 from review_runtime.models import Blackboard, RunState
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import REGISTRY, dispatch

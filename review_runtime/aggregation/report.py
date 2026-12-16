@@ -170,7 +170,12 @@ def build_report(state: RunState, board: Blackboard,
             "false_positive_intercepted": float(len(intercepted)),
         },
     )
-    output = Path("reports")
+    return report
+
+
+def write_report(report: ReviewReport, output_dir: str | Path = "reports") -> Path:
+    """把报告落盘到显式目录；build_report 本身保持无副作用。"""
+    output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
     (output / f"{report.run_id}.json").write_text(
         json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
@@ -179,4 +184,4 @@ def build_report(state: RunState, board: Blackboard,
     (output / f"{report.run_id}.md").write_text(
         render_markdown(report), encoding="utf-8"
     )
-    return report
+    return output

@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel
 
 from review_runtime.config import GROUP_CONFIGS
+from review_runtime.evals.pricing import Pricing
 from review_runtime.models import (
     Blackboard,
     Finding,
@@ -203,6 +204,7 @@ def compute_metrics(
     events: list[TraceEvent],
     labels: list[dict],
     is_negative: bool | None = None,
+    pricing: Pricing | None = None,
 ) -> dict[str, float | int | None]:
     findings = _snapshot_values(events, "findings")
     verdicts = _snapshot_values(events, "verdicts")
@@ -236,10 +238,12 @@ def compute_metrics(
     )
     peaks = []
     for event in events:
-        if hasattr(event, "context_peak"):
-            peaks.append(float(event.context_peak))
-        if hasattr(event, "token_budget"):
-            peaks.append(float(round(event.context_watermark * event.token_budget)))
+        peak = getattr(event, "context_peak", None)
+        if peak is not None:
+            peaks.append(float(peak))
+        token_budget = getattr(event, "token_budget", None)
+        if token_budget is not None:
+            peaks.append(float(round(event.context_watermark * token_budget)))
     input_tokens = sum(event.input_tokens for event in events)
     output_tokens = sum(event.output_tokens for event in events)
     latencies = sorted(event.latency_ms for event in events)
@@ -257,6 +261,14 @@ def compute_metrics(
     else:
         negative_accuracy = None
 
+    cost = (
+        pricing.cost(input_tokens, output_tokens)
+        if pricing is not None
+        else (
+            input_tokens * INPUT_USD_PER_MILLION / 1_000_000
+            + output_tokens * OUTPUT_USD_PER_MILLION / 1_000_000
+        )
+    )
     return {
         # 负例没有真实问题标签，recall 不适用；负例表现由 negative_case_accuracy 表达。
         "recall": (
@@ -278,10 +290,7 @@ def compute_metrics(
         ),
         "context_peak_tokens": float(max(peaks, default=0.0)),
         "cumulative_tokens": float(input_tokens + output_tokens),
-        "cost_usd": float(
-            input_tokens * INPUT_USD_PER_MILLION / 1_000_000
-            + output_tokens * OUTPUT_USD_PER_MILLION / 1_000_000
-        ),
+        "cost_usd": cost,
         "latency_p95_ms": float(p95),
         "stuck_or_overflow_events": float(sum(
             reason in {"stuck", "budget_exceeded"}

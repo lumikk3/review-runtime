@@ -2,9 +2,9 @@ import asyncio
 import json
 from pathlib import Path
 
-import review_runtime.tools  # noqa: F401
 from pydantic import BaseModel
 
+import review_runtime.tools  # noqa: F401
 from review_runtime.models import Blackboard, Hunk, RunState, ToolSpec
 from review_runtime.runtime.context import count_tokens
 from review_runtime.runtime.store import ContentStore
@@ -309,8 +309,8 @@ async def test_verify_accepts_explanatory_evidence_and_ignores_spoofed_role(
         author_role="Security Auditor",
         step=99,
     )
-    emitted = await dispatch("security_auditor", "emit_finding", args,
-                             state, board, store)
+    await dispatch("security_auditor", "emit_finding", args,
+                   state, board, store)
     finding = board.findings[0]
     assert finding.author_role == "security_auditor"
     assert finding.step == state.step

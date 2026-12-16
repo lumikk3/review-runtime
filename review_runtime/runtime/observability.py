@@ -13,10 +13,11 @@ import contextvars
 import json
 import os
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 _run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "rr_audit_run_id", default=None
@@ -24,12 +25,12 @@ _run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 _data_dir: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "rr_audit_data_dir", default=None
 )
-_sinks: dict[str, "JsonlSink"] = {}
+_sinks: dict[str, JsonlSink] = {}
 _sinks_lock = threading.Lock()
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
 class JsonlSink:
@@ -66,8 +67,35 @@ def _sink(kind: str, directory: str | Path | None = None) -> JsonlSink | None:
         return sink
 
 
+_SECRET_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
+
+
+def _secret_values() -> list[str]:
+    values = []
+    for name, value in os.environ.items():
+        if not value or len(value) < 8:
+            continue
+        if any(marker in name.upper() for marker in _SECRET_MARKERS):
+            values.append(value)
+    return sorted(set(values), key=len, reverse=True)
+
+
+def _redact(value: Any) -> Any:
+    if isinstance(value, str):
+        for secret in _secret_values():
+            if secret in value:
+                value = value.replace(secret, "***")
+        return value
+    if isinstance(value, dict):
+        return {k: _redact(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    return value
+
+
 def _shrink(value: Any, max_chars: int = 6000) -> Any:
-    """递归裁剪超长字符串，避免 diff/报告把协议日志撑得过大。"""
+    """递归裁剪超长字符串并脱敏，避免 diff/报告把协议日志撑得过大。"""
+    value = _redact(value)
     if isinstance(value, str):
         if len(value) <= max_chars:
             return value

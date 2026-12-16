@@ -9,21 +9,21 @@ import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import ClassVar
 from urllib.parse import urlparse
 
 from .bundle import build_bundle
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_STATIC_DIR = Path(__file__).resolve().parent / "static"
-SOURCE_WEB_DIR = PROJECT_ROOT / "docs" / "console"
 STATIC_ASSET_NAMES = ("index.html", "styles.css", "app.js")
 
 
 def default_web_dir() -> Path:
-    """优先使用随包发布的静态资源，源码运行时回退到 docs/console。"""
-    if (PACKAGE_STATIC_DIR / "index.html").exists():
-        return PACKAGE_STATIC_DIR
-    return SOURCE_WEB_DIR
+    """控制台静态资源只保留包内一份，避免源码与发布副本漂移。"""
+    index = PACKAGE_STATIC_DIR / "index.html"
+    if not index.exists():
+        raise FileNotFoundError(f"控制台静态资源缺失：{index}")
+    return PACKAGE_STATIC_DIR
 
 
 def copy_static_assets(target_dir: str | Path) -> Path:
@@ -45,7 +45,7 @@ DEFAULT_WEB_DIR = default_web_dir()
 
 
 class DashboardHandler(SimpleHTTPRequestHandler):
-    roots: list[Path] = []
+    roots: ClassVar[list[Path]] = []
 
     def __init__(self, *args, web_dir: Path, **kwargs):
         super().__init__(*args, directory=str(web_dir), **kwargs)
@@ -62,7 +62,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/health":
             self._send_json({"ok": True, "roots": [str(p) for p in self.roots]})
@@ -81,7 +81,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
 
 def serve(roots: list[str | Path], port: int = 8765,
-          web_dir: str | Path | None = None, open_browser: bool = True) -> None:
+          web_dir: str | Path | None = None, open_browser: bool = True,
+          host: str = "127.0.0.1") -> None:
     resolved_roots = [Path(root).resolve() for root in roots] or [Path.cwd()]
     directory = Path(web_dir).resolve() if web_dir else DEFAULT_WEB_DIR
     if not (directory / "index.html").exists():
@@ -89,8 +90,8 @@ def serve(roots: list[str | Path], port: int = 8765,
 
     handler = partial(DashboardHandler, web_dir=directory)
     DashboardHandler.roots = resolved_roots
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    url = f"http://127.0.0.1:{port}/"
+    server = ThreadingHTTPServer((host, port), handler)
+    url = f"http://{host}:{port}/"
     print(f"review-runtime 控制台：{url}")
     print("数据目录：")
     for root in resolved_roots:
@@ -112,6 +113,10 @@ def main(argv: list[str] | None = None) -> None:
 
     serve_parser = sub.add_parser("serve", help="启动本地只读控制台")
     serve_parser.add_argument("--port", type=int, default=8765)
+    serve_parser.add_argument(
+        "--host", default="127.0.0.1",
+        help="监听地址；容器内使用 0.0.0.0，默认仅回环",
+    )
     serve_parser.add_argument("--root", action="append", default=[],
                               help="要扫描的项目根目录，可重复")
     serve_parser.add_argument("--web-dir", default=None)
@@ -145,6 +150,7 @@ def main(argv: list[str] | None = None) -> None:
             port=getattr(args, "port", 8765),
             web_dir=getattr(args, "web_dir", None),
             open_browser=not getattr(args, "no_open", False),
+            host=getattr(args, "host", "127.0.0.1"),
         )
 
 

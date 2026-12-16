@@ -15,6 +15,7 @@ from review_runtime.models import (
     ToolResult,
     ToolSpec,
     Verdict,
+    VerdictStatus,
 )
 from review_runtime.runtime.errors import error_result
 from review_runtime.runtime.roles import publish
@@ -144,7 +145,7 @@ async def verify_finding(finding_id: str, state: RunState,
     trigger_valid = code_exists and cites_code and bool(finding.trigger.strip())
     fix_safe = code_exists and bool(finding.suggestion.strip())
     if not code_exists:
-        status = "refuted"
+        status: VerdictStatus = "refuted"
         reason = "finding 的行号不在原始 diff 的新增行内"
     elif trigger_valid and fix_safe:
         status = "confirmed"
@@ -177,7 +178,7 @@ async def verify_finding(finding_id: str, state: RunState,
 
 async def dedupe_findings(finding_ids: list[str], state: RunState,
                           board: Blackboard, store: ContentStore):
-    selected = []
+    selected: list[Finding] = []
     for finding_id in finding_ids:
         finding = next((item for item in board.findings if item.id == finding_id), None)
         if finding is None:

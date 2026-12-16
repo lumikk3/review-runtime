@@ -1,4 +1,7 @@
-# STATUS
+# 开发日志
+
+> 这是按阶段记录的历史开发日志，不是项目门面。面向面试的入口见 [README](../README.md)、[设计文档](design.md)、[评测协议](eval.md)。
+
 current_phase: 5.5
 phase_status: passed
 last_verified_at: 2026-12-17T00:00:00+08:00

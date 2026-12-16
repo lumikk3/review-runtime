@@ -1,0 +1,21 @@
+# 注入缺陷数据集模板：在干净 PR 上注入已知问题，标签行号必须确定。
+# 每条 case 只能包含一个主要缺陷，便于归因；负例保持 clean。
+cases:
+  - case_id: injected-sql-001
+    diff_path: injected-sql-001.diff
+    labels:
+      - file: app/db.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  - case_id: injected-perf-001
+    diff_path: injected-perf-001.diff
+    labels:
+      - file: app/query.py
+        line_start: 12
+        line_end: 12
+        category: performance
+        severity: major
+    is_negative: false

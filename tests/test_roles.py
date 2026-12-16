@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import review_runtime.tools  # noqa: F401
+from review_runtime.aggregation.report import write_report
 from review_runtime.config import Config
 from review_runtime.llm import LLMResponse, ReplayClient
 from review_runtime.models import Blackboard, Finding, Message
@@ -208,5 +209,6 @@ async def test_d_group_replay_produces_expected_security_report(
     assert all(event.args_hash for event in tool_events)
     state, _ = trace.resume(run_id)
     assert state.max_steps == ROLE_SPECS["orchestrator"].max_steps
+    write_report(report, tmp_path / "reports")
     saved = json.loads((tmp_path / "reports" / f"{run_id}.json").read_text(encoding="utf-8"))
     assert saved["run_id"] == run_id

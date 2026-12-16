@@ -1,0 +1,17 @@
+# 真实 PR 数据集模板。
+# 复制到仓库外或 reports/datasets/ 下使用；不要把未标注数据的结果当结论。
+# diff_path 相对于本文件所在目录。
+cases:
+  - case_id: real-pr-001
+    diff_path: pr-001.diff
+    labels:
+      - file: app/db.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  - case_id: real-pr-002
+    diff_path: pr-002.diff
+    labels: []
+    is_negative: true

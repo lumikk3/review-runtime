@@ -13,7 +13,7 @@ import csv
 import json
 import re
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +72,7 @@ def _path_text(*values: Any) -> str:
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def redact(value: Any) -> Any:
@@ -259,7 +259,7 @@ def parse_trace(path: Path, source: str) -> dict[str, Any]:
                 stop_reason = event.get("budget_level") or "finished"
                 break
 
-    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
     return {
         "id": run_id,
         "source": source,
@@ -699,7 +699,7 @@ def build_bundle(roots: Iterable[str | Path]) -> dict[str, Any]:
     """扫描多个项目根目录，返回可序列化的完整 bundle。"""
     resolved_roots = [Path(root).resolve() for root in roots] or [Path.cwd().resolve()]
     scanned = [scan_root(root.name or str(root), root) for root in resolved_roots]
-    bundle = {
+    bundle: dict[str, Any] = {
         "generated_at": _now_iso(),
         "roots": [
             {"label": item["label"], "path": item["root"]}
@@ -767,7 +767,7 @@ def build_bundle(roots: Iterable[str | Path]) -> dict[str, Any]:
     )
     bundle["agent_flows"].sort(
         key=lambda flow: flow_priority.get(
-            (flow.get("provenance") or {}).get("mode"), 8
+            str((flow.get("provenance") or {}).get("mode") or "unknown"), 8
         )
     )
     bundle["agent_flows"] = bundle["agent_flows"][:30]

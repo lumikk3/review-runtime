@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, Field
 
 from review_runtime.config import FILE_CONTEXT_LINES
-from review_runtime.models import Blackboard, Hunk, RunState, ToolResult, ToolSpec
+from review_runtime.models import Blackboard, Hunk, RunState, ToolSpec
 from review_runtime.runtime.errors import error_result
 from review_runtime.runtime.roles import publish
 from review_runtime.runtime.store import ContentStore
@@ -62,7 +62,7 @@ def _clean_path(raw: str) -> str:
 
 def _parse_diff_document(diff: str) -> ParsedDiff:
     lines = diff.splitlines()
-    hunks = []
+    hunks: list[Hunk] = []
     source_lines = {}
     added_lines = {}
     current_file = None

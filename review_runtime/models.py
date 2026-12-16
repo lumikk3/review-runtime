@@ -137,6 +137,12 @@ class TraceEvent:
     error_code: str | None
     budget_level: str
     context_watermark: float
+    # 终态快照字段：只由 attach_run_snapshot 附加到同一 trace 的最后一个事件。
+    findings: list[dict] = field(default_factory=list)
+    verdicts: list[dict] = field(default_factory=list)
+    stop_reason: str | None = None
+    context_peak: int | None = None
+    token_budget: int | None = None
 
 
 class ReviewReport(BaseModel):

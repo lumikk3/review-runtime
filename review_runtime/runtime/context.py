@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import replace
 from functools import lru_cache
-import time
-from typing import Callable
 
 import tiktoken
 

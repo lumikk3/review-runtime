@@ -8,6 +8,7 @@ from review_runtime.aggregation.report import (
     iou,
     is_duplicate,
     resolve_conflicts,
+    write_report,
 )
 from review_runtime.cli import main
 from review_runtime.models import Blackboard, Finding, RunState, Verdict
@@ -94,6 +95,7 @@ def test_refuted_finding_is_dropped_and_counted(tmp_path, monkeypatch) -> None:
     board = Blackboard(findings=[finding], verdicts=[verdict])
 
     report = build_report(state, board, "D")
+    write_report(report, tmp_path / "reports")
 
     assert report.findings == []
     assert report.metrics["false_positive_intercepted"] == 1.0
@@ -132,7 +134,7 @@ def test_cli_group_a_uses_packaged_diff_and_replay_without_api_key(
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.setattr(sys, "argv", [
         "review-runtime", "review", "--diff", "evals/fixtures/minimal.diff",
-        "--group", "A", "--dry-run", "--data-dir", str(tmp_path / "data"),
+        "--group", "A", "--data-dir", str(tmp_path / "data"),
     ])
 
     main()

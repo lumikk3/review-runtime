@@ -1,0 +1,14 @@
+.git
+.github
+.pytest_cache
+.ruff_cache
+__pycache__
+*.py[cod]
+*.egg-info
+.review_data
+.tmp
+reports
+traces
+tests
+docs
+screenshots

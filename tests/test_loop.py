@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel, ConfigDict
 
 import review_runtime.tools  # noqa: F401
 from review_runtime.config import BACKOFF_S, Config
@@ -20,11 +21,11 @@ from review_runtime.runtime.loop import (
     _run_id,
     action_signature,
     check_termination,
+    pending_confirmation,
     run_review,
 )
 from review_runtime.runtime.tools import REGISTRY, register
 from review_runtime.runtime.trace import TraceWriter
-from pydantic import BaseModel, ConfigDict
 
 FIXTURE = Path("review_runtime/evals/fixtures/minimal.diff")
 
@@ -62,7 +63,7 @@ def tool_response(name, args):
 def test_action_signature_is_stable_sha256() -> None:
     args = {"b": 2, "a": 1}
     expected = hashlib.sha256(
-        'list_hunks:{"a": 1, "b": 2}'.encode("utf-8")
+        b'list_hunks:{"a": 1, "b": 2}'
     ).hexdigest()[:16]
     assert action_signature("list_hunks", args) == expected
     assert action_signature("list_hunks", {"a": 1, "b": 2}) == expected
@@ -317,8 +318,21 @@ async def test_destructive_tools_pause_then_resume_after_confirmation(
         assert any(
             decision.startswith("pending_tool:") for decision in paused_board.decisions
         )
+        request = pending_confirmation(paused_board)
+        assert request is not None
+        assert request["tool"] == tool_name
+        assert len(request["confirmation_id"]) == 16
 
-        report = await run_review(diff, Config(), client, trace)
+        # 重跑但不出示令牌：必须保持挂起，不能把「重跑」当成确认。
+        still_paused = await run_review(diff, Config(), client, trace)
+        assert still_paused.stop_reason == "needs_human"
+        assert calls == []
+        assert client.calls == 1
+
+        report = await run_review(
+            diff, Config(), client, trace,
+            confirm=request["confirmation_id"],
+        )
         state, _ = trace.resume(report.run_id)
         assert report.stop_reason == "completed"
         expected_args = dict(args)
@@ -329,6 +343,67 @@ async def test_destructive_tools_pause_then_resume_after_confirmation(
         assert client.calls == 2
     finally:
         REGISTRY[tool_name] = original
+
+
+async def test_review_disable_writes_denies_gated_tool(tmp_path, monkeypatch) -> None:
+    """CI/无人值守环境必须硬拒绝写工具，不能依赖确认令牌。"""
+    monkeypatch.setenv("REVIEW_DISABLE_WRITES", "1")
+    diff = FIXTURE.read_text(encoding="utf-8")
+    trace = TraceWriter(data_dir=tmp_path)
+    client = SequenceClient([
+        tool_response("post_review_comment", {"run_id": "gate-test"}),
+        final_response(diff),
+    ])
+    original = REGISTRY["post_review_comment"]
+    calls = []
+
+    async def gated(state, board, store, **kwargs):
+        calls.append(kwargs)
+        return {"executed": True}
+
+    REGISTRY["post_review_comment"] = (original[0], gated)
+    try:
+        report = await run_review(diff, Config(), client, trace)
+        state, _ = trace.resume(report.run_id)
+        events = trace.events(report.run_id)
+    finally:
+        REGISTRY["post_review_comment"] = original
+
+    assert calls == []
+    assert state.phase == "FAILED"
+    assert report.stop_reason == "blocked"
+    assert any(
+        event.error_code == "PERMISSION_DENIED" for event in events
+    )
+
+
+@pytest.mark.parametrize("token", [None, "0123456789abcdef"])
+async def test_gated_tool_requires_matching_confirmation_token(
+    tmp_path, token
+) -> None:
+    diff = FIXTURE.read_text(encoding="utf-8")
+    trace = TraceWriter(data_dir=tmp_path)
+    client = SequenceClient([
+        tool_response("run_tests", {"test_path": "tests/test_generated.py"}),
+        final_response(diff),
+    ])
+    original = REGISTRY["run_tests"]
+    calls = []
+
+    async def gated(state, board, store, **kwargs):
+        calls.append(kwargs)
+        return {"passed": True}
+
+    REGISTRY["run_tests"] = (original[0], gated)
+    try:
+        paused = await run_review(diff, Config(), client, trace)
+        assert paused.stop_reason == "needs_human"
+        resumed = await run_review(diff, Config(), client, trace, confirm=token)
+    finally:
+        REGISTRY["run_tests"] = original
+
+    assert calls == []
+    assert resumed.stop_reason == "needs_human"
 
 
 async def test_group_a_skips_active_budget_and_group_b_enables_it(

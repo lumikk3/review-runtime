@@ -15,11 +15,12 @@ import re
 import sys
 import uuid
 from collections.abc import AsyncIterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import review_runtime.tools  # noqa: F401  注册业务工具
+import review_runtime.tools  # noqa: F401
+from review_runtime import __version__
 from review_runtime.aggregation.report import render_markdown
 from review_runtime.config import GROUP_CONFIGS, Config
 from review_runtime.llm import create_client
@@ -29,7 +30,7 @@ from review_runtime.runtime.observability import emit_protocol
 from review_runtime.runtime.trace import TraceWriter
 
 AGENT_NAME = "code-review-runtime"
-AGENT_VERSION = "0.1.0"
+AGENT_VERSION = __version__
 SKILL_ID = "code-review"
 PROTOCOL_VERSION = "0.3.0"
 DEFAULT_GROUP = "A"
@@ -102,9 +103,12 @@ def extract_request(message: Any) -> dict:
                 diff = text
 
     metadata = message.get("metadata")
-    if group is None and isinstance(metadata, dict):
-        if isinstance(metadata.get("group"), str):
-            group = metadata["group"]
+    if (
+        group is None
+        and isinstance(metadata, dict)
+        and isinstance(metadata.get("group"), str)
+    ):
+        group = metadata["group"]
     if not isinstance(diff, str) or not diff.strip():
         raise A2AError(-32602, "parts 中没有可用的 diff（data.diff 或 text）")
     group = group or DEFAULT_GROUP
@@ -124,7 +128,7 @@ def task_id_for(message_id: str, diff: str, group: str) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
+    return datetime.now(UTC).isoformat(timespec="seconds").replace(
         "+00:00", "Z"
     )
 
@@ -259,9 +263,12 @@ async def _execute_task(request: dict, task: dict,
     trace = TraceWriter(data_dir=_data_dir(data_dir))
     history = [task["history"][0]]
     metadata = task.get("metadata")
+    run_id = metadata.get("run_id") if isinstance(metadata, dict) else None
+    if not isinstance(run_id, str):
+        run_id = f"a2a-{task['id']}"
     try:
-        client = create_client(metadata["run_id"], data_dir=trace.data_dir)
-        config = Config(group=request["group"], dry_run=True)
+        client = create_client(run_id, data_dir=trace.data_dir)
+        config = Config(group=request["group"])
         report = await run_review(request["diff"], config, client, trace)
     except Exception as exc:  # 失败也要返回 A2A Task，不把异常抛给调用方
         final = _task(

@@ -4,10 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "review-runtime"
-version = "0.1.0"
-description = "A lightweight agent runtime for structured code review"
+version = "0.2.0"
+description = "A traceable agent runtime for structured, budgeted and verified code review"
 readme = "README.md"
 requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "ZhongYue"}]
+keywords = ["agent", "code-review", "llm", "runtime", "trace", "mcp", "a2a"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = [
     "pydantic>=2.5,<3",
     "tiktoken>=0.7",
@@ -19,7 +31,24 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.23",
+    "pytest-cov>=5",
+    "ruff>=0.8",
+    "mypy>=1.10",
+    "types-PyYAML>=6",
 ]
+
+[project.urls]
+Homepage = "https://github.com/lumikk3/review-runtime"
+Issues = "https://github.com/lumikk3/review-runtime/issues"
+Changelog = "https://github.com/lumikk3/review-runtime/blob/master/CHANGELOG.md"
+
+[project.scripts]
+review-runtime = "review_runtime.cli:main"
+review-runtime-publish = "review_runtime.publish.github:main"
+review-runtime-dashboard = "review_runtime.dashboard.server:main"
+review-runtime-mcp = "review_runtime.mcp_server:main"
+review-runtime-a2a = "review_runtime.a2a:main"
+review-runtime-eval = "review_runtime.evals.evaluate:main"
 
 [tool.setuptools.packages.find]
 include = ["review_runtime*"]
@@ -29,7 +58,7 @@ include = ["review_runtime*"]
 "review_runtime.dashboard" = ["static/*"]
 "review_runtime.evals" = [
     "dataset.yaml", "faults.yaml", "fixtures/*.diff", "fixtures/*.json",
-    "fixtures/*.jsonl", "fixtures/*.yaml",
+    "fixtures/*.jsonl", "fixtures/*.yaml", "pricing.yaml", "datasets/*.yaml",
 ]
 "review_runtime.tools" = ["team_rules.json"]
 
@@ -37,3 +66,49 @@ include = ["review_runtime*"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["review_runtime"]
+omit = ["review_runtime/dashboard/static/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    # 运行时边界需要把任意异常收敛为结构化 ToolResult，属于有意为之。
+    "BLE001",
+    # 审计写入失败不能影响主流程。
+    "S110",
+    # 中文文档/提示词保留全角标点。
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # 中文行宽按字符计算，固定在 100 会误伤提示词与报告文本。
+    "E501",
+    "B904",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B023", "SIM117"]
+"review_runtime/evals/faults.py" = ["B023"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["review_runtime"]
+check_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+exclude = ["review_runtime/dashboard/static/"]
+
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true

@@ -16,9 +16,10 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib import error, request
 
 from review_runtime.runtime.observability import emit_audit, set_run_context
@@ -182,7 +183,7 @@ def build_summary(report: dict, comments: list[dict], stats: dict) -> str:
 
 
 def resolve_repo(explicit: str | None = None) -> str:
-    value = (explicit or os.getenv("GITHUB_REPOSITORY", "")).strip()
+    value = (explicit or os.getenv("GITHUB_REPOSITORY") or "").strip()
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", value):
         raise PublishError(
             "缺少仓库信息：请传 --repo owner/name，或设置 GITHUB_REPOSITORY。"
@@ -207,9 +208,9 @@ def resolve_pr(explicit: str | int | None = None) -> int:
         except (OSError, json.JSONDecodeError):
             data = {}
         for key in ("pull_request", "issue"):
-            number = (data.get(key) or {}).get("number")
-            if isinstance(number, int) and number > 0:
-                return number
+            event_number = (data.get(key) or {}).get("number")
+            if isinstance(event_number, int) and event_number > 0:
+                return event_number
         if isinstance(data.get("number"), int) and data["number"] > 0:
             return data["number"]
 

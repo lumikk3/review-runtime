@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import closing
 import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast

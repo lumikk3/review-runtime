@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import json
 import os
 import queue
@@ -22,6 +23,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import review_runtime.tools  # noqa: F401  注册业务工具
+from review_runtime import __version__
 from review_runtime.models import Blackboard, RunState
 from review_runtime.runtime.errors import error_result
 from review_runtime.runtime.observability import emit_protocol, set_run_context
@@ -30,7 +32,7 @@ from review_runtime.runtime.tools import dispatch, schemas_for_role
 from review_runtime.tools.diff import ALL_ROLES
 
 SERVER_NAME = "review-runtime"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = __version__
 PROTOCOL_VERSION = "2024-11-05"
 SUPPORTED_PROTOCOLS = frozenset({"2024-11-05", "2025-03-26", "2025-06-18"})
 WRITE_TOOLS = frozenset({"run_tests", "post_review_comment"})
@@ -245,10 +247,11 @@ class _MCPHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int], role: str, allow_write: bool,
-                 data_dir: Path) -> None:
+                 data_dir: Path, token: str | None = None) -> None:
         self.role = role
         self.allow_write = allow_write
         self.data_dir = data_dir
+        self.token = token
         self.clients: dict[str, _SSEClient] = {}
         self.clients_lock = threading.Lock()
         super().__init__(address, _MCPHTTPHandler)
@@ -293,11 +296,25 @@ class _MCPHTTPHandler(BaseHTTPRequestHandler):
 
     def _send_event(self, event: str, data: str) -> None:
         self.wfile.write(
-            f"event: {event}\ndata: {data}\n\n".encode("utf-8")
+            f"event: {event}\ndata: {data}\n\n".encode()
         )
         self.wfile.flush()
 
-    def do_GET(self) -> None:  # noqa: N802  http.server 接口
+    def _authorized(self) -> bool:
+        token = self.server.token
+        if not token:
+            return True
+        header = self.headers.get("Authorization", "")
+        if not hmac.compare_digest(header, f"Bearer {token}"):
+            self._send_json(
+                401, {"error": "需要 Authorization: Bearer <token>"}
+            )
+            return False
+        return True
+
+    def do_GET(self) -> None:
+        if not self._authorized():
+            return
         if urlsplit(self.path).path.rstrip("/") != "/sse":
             self._send_json(404, {"error": "仅提供 GET /sse"})
             return
@@ -321,7 +338,9 @@ class _MCPHTTPHandler(BaseHTTPRequestHandler):
         finally:
             self.server.remove_client(session_id)
 
-    def do_POST(self) -> None:  # noqa: N802  http.server 接口
+    def do_POST(self) -> None:
+        if not self._authorized():
+            return
         parsed = urlsplit(self.path)
         if parsed.path.rstrip("/") != "/messages":
             self._send_json(404, {"error": "仅提供 POST /messages"})
@@ -361,13 +380,22 @@ class _MCPHTTPHandler(BaseHTTPRequestHandler):
 
 
 def create_http_server(host: str, port: int, role: str, allow_write: bool,
-                       data_dir: str | Path) -> _MCPHTTPServer:
-    return _MCPHTTPServer((host, port), role, allow_write, Path(data_dir))
+                       data_dir: str | Path,
+                       token: str | None = None) -> _MCPHTTPServer:
+    return _MCPHTTPServer(
+        (host, port), role, allow_write, Path(data_dir), token
+    )
 
 
 def serve_http(role: str, allow_write: bool, data_dir: str | Path,
-               host: str = "127.0.0.1", port: int = 8000) -> None:
-    server = create_http_server(host, port, role, allow_write, data_dir)
+               host: str = "127.0.0.1", port: int = 8000,
+               token: str | None = None) -> None:
+    server = create_http_server(host, port, role, allow_write, data_dir, token)
+    if host not in {"127.0.0.1", "::1", "localhost"} and not token:
+        print(
+            "警告：非回环地址且未设置 --token；远程部署请自行提供 TLS 与认证。",
+            file=sys.stderr, flush=True,
+        )
     print(
         f"MCP HTTP/SSE  listening on http://{host}:{server.server_port}/sse",
         file=sys.stderr, flush=True,
@@ -397,18 +425,26 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-write", action="store_true",
         help="允许 run_tests 与 post_review_comment（对应 NEEDS_HUMAN 人工确认）",
     )
+    parser.add_argument(
+        "--token",
+        help="HTTP/SSE 访问令牌（也可用 REVIEW_MCP_TOKEN）；启用后要求 "
+             "Authorization: Bearer <token>",
+    )
     return parser
 
 
 def main() -> None:
     args = _parser().parse_args()
-    if hasattr(sys.stdin, "reconfigure"):
-        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     data_dir = Path(
         args.data_dir or os.getenv("REVIEW_DATA_DIR", "./.review_data")
     )
     if args.transport == "sse":
-        serve_http(args.role, args.allow_write, data_dir, args.host, args.port)
+        token = args.token or os.getenv("REVIEW_MCP_TOKEN") or None
+        serve_http(args.role, args.allow_write, data_dir, args.host, args.port,
+                   token)
         return
     session = build_session(args.role, args.allow_write, data_dir)
     asyncio.run(serve(session))

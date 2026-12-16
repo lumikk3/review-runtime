@@ -75,8 +75,10 @@ jobs:
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           REVIEW_GROUP: ${{ vars.REVIEW_GROUP || 'B' }}
           REVIEW_DATA_DIR: ./.review_data
+          # 自动评审不允许任何写操作；即使模型被注入也无法发评论/跑沙箱。
+          REVIEW_DISABLE_WRITES: "1"
         run: |
-          python -m review_runtime.cli review --diff pr.diff --group "$REVIEW_GROUP" --dry-run
+          python -m review_runtime.cli review --diff pr.diff --group "$REVIEW_GROUP"
 
       - name: 发布 PR 评论
         if: steps.preflight.outputs.run == 'true'

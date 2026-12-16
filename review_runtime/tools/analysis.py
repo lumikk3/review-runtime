@@ -5,6 +5,7 @@ import json
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
@@ -50,7 +51,7 @@ async def _run_checker(checker: str, path: Path):
         stdout, stderr = await asyncio.wait_for(
             process.communicate(), timeout=TOOL_TIMEOUT_S
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         process.kill()
         await process.communicate()
         return error_result(
@@ -89,7 +90,7 @@ async def run_static_check(hunk_id: str, checkers: list[str], state: RunState,
     parsed = _parse_diff_document(original)
     numbered_source = parsed.source_lines.get(hunk_id, [])
     source = "\n".join(text for _, text in numbered_source) + "\n"
-    aggregated = {}
+    aggregated: dict[str, list[dict[str, Any]]] = {}
 
     with tempfile.TemporaryDirectory(prefix="review-static-") as directory:
         source_path = Path(directory) / Path(hunk.file).name

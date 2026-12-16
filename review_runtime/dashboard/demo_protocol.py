@@ -81,7 +81,7 @@ async def _run_a2a(data_dir: Path, report_path: Path | None) -> str:
             metrics={"steps": 1.0, "cumulative_tokens": 0.0},
         )
 
-    async def fake_run_review(diff_text, config, client, trace):  # noqa: ANN001
+    async def fake_run_review(diff_text, config, client, trace):
         return report
 
     a2a.create_client = lambda *args, **kwargs: object()  # type: ignore[assignment]

@@ -1,0 +1,10 @@
+models:
+  # 成本表必须与真实账单一致；不要把别的模型单价套用到这里。
+  # 修改后用 scripts/evaluate.py --pricing review_runtime/evals/pricing.yaml 运行。
+  gpt-4o-mini:
+    input_usd_per_million: 0.15
+    output_usd_per_million: 0.60
+  # 示例：填写你实际使用的模型与其公开单价，否则 cost_usd 会标记为不可用。
+  # your-model:
+  #   input_usd_per_million: 0.00
+  #   output_usd_per_million: 0.00

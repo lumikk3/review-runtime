@@ -11,7 +11,7 @@ def test_workflow_declares_test_and_smoke_jobs() -> None:
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
 
-    assert set(jobs) == {"test", "smoke", "sandbox"}
+    assert set(jobs) == {"test", "quality", "smoke", "sandbox"}
     assert jobs["test"]["strategy"]["matrix"]["python-version"] == ["3.11", "3.12"]
     for job in jobs.values():
         assert job["runs-on"] == "ubuntu-latest"
@@ -19,10 +19,17 @@ def test_workflow_declares_test_and_smoke_jobs() -> None:
 
     test_steps = [step.get("run", "") for step in jobs["test"]["steps"]]
     assert any("python -m pytest -q" in step for step in test_steps)
+    quality_steps = " ".join(
+        step.get("run", "") for step in jobs["quality"]["steps"]
+    )
+    assert "ruff check" in quality_steps
+    assert "mypy" in quality_steps
+    assert "--cov-fail-under" in quality_steps
     smoke_steps = " ".join(step.get("run", "") for step in jobs["smoke"]["steps"])
     assert "review_runtime.cli review" in smoke_steps
     assert "review_runtime.evals.runner" in smoke_steps
     assert "review_runtime.evals.metrics" in smoke_steps
+    assert "scripts/evaluate.py" in smoke_steps
 
 
 def test_workflow_smoke_uses_existing_fixtures_and_metric_keys() -> None:

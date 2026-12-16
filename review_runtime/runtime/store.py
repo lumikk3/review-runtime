@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from contextlib import closing
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from review_runtime.models import ToolResult

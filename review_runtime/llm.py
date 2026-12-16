@@ -108,7 +108,9 @@ class OpenAICompatibleClient:
                  api_key: str | None = None) -> None:
         self.model = model or os.getenv("LLM_MODEL", "gpt-4o-mini")
         self.base_url = (
-            base_url or os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
+            base_url
+            or os.getenv("LLM_BASE_URL")
+            or "https://api.openai.com/v1"
         ).rstrip("/")
         self.api_key = api_key if api_key is not None else os.getenv("LLM_API_KEY", "")
         self.timeout_s = float(os.getenv("LLM_TIMEOUT_S", "120"))

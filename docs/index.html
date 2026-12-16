@@ -167,7 +167,7 @@
       <a href="#viewer">看报告</a>
       <a href="#read">读懂输出</a>
       <a href="#faq">常见问题</a>
-      <a href="./console/index.html">运行控制台 →</a>
+      <a href="https://github.com/lumikk3/review-runtime/blob/master/docs/user-guide.md">使用说明 →</a>
     </nav>
   </div>
 </header>
@@ -219,7 +219,7 @@
 python -m pip install -e .
 
 <span class="cmt"># 2. 用内置样例跑一次评审（无需 API Key）</span>
-python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
 
 <span class="cmt"># 3. 查看生成的报告</span>
 Get-Content reports\review.md</pre>
@@ -231,7 +231,7 @@ Get-Content reports\review.md</pre>
 python -m pip install -e .
 
 <span class="cmt"># 2. 用内置样例跑一次评审（无需 API Key）</span>
-python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
 
 <span class="cmt"># 3. 查看生成的报告</span>
 cat reports/review.md</pre>
@@ -327,7 +327,7 @@ cat reports/review.md</pre>
 
     <details class="faq">
       <summary>D 组提示需要人工确认？</summary>
-      <p><code>run_tests</code> 与 <code>post_review_comment</code> 是写操作，默认会暂停等待确认。按提示再次运行同一命令即表示确认，只放行挂起的那一次调用。</p>
+      <p><code>run_tests</code> 与 <code>post_review_comment</code> 是写操作，默认会暂停并返回一次性确认令牌。只有用 <code>--confirm &lt;TOKEN&gt;</code> 重跑才会执行；重跑本身不再等于确认。CI 环境设置 <code>REVIEW_DISABLE_WRITES=1</code> 直接禁用写操作。</p>
     </details>
 
     <details class="faq">

@@ -4,8 +4,9 @@ import asyncio
 import hashlib
 import json
 import time
+from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
-from typing import Any, Callable
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
@@ -159,7 +160,7 @@ async def dispatch(role: str, name: str, args: dict, state: RunState,
 
     op_id = hashlib.sha256(
         f"{state.run_id}:{board_fingerprint(board)}:"
-        f"{name}:{json.dumps(args, sort_keys=True, default=str)}".encode("utf-8")
+        f"{name}:{json.dumps(args, sort_keys=True, default=str)}".encode()
     ).hexdigest()[:16]
     if spec.idempotent:
         cached = store.get_applied_op(op_id)
@@ -173,7 +174,7 @@ async def dispatch(role: str, name: str, args: dict, state: RunState,
             fn(state=state, board=board, store=store, **params.model_dump()),
             timeout=spec.timeout_s,
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         audit("error", reason="timeout", error_code="TIMEOUT", op_id=op_id)
         return error_result(
             "TIMEOUT",

@@ -6,8 +6,8 @@ from review_runtime.llm import (
     LLMResponse,
     OpenAICompatibleClient,
     ReplayClient,
-    infer_role,
     _parse_tool_calls,
+    infer_role,
 )
 from review_runtime.models import Message
 from review_runtime.runtime.trace import TraceWriter

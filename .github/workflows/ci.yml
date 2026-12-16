@@ -36,6 +36,41 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+  quality:
+    name: quality (ruff + mypy + coverage)
+    runs-on: ubuntu-latest
+    env:
+      LLM_API_KEY: ""
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Ruff
+        run: python -m ruff check .
+      - name: Mypy
+        run: python -m mypy
+      - name: Tests with coverage
+        run: |
+          python -m pytest -q \
+            --cov=review_runtime \
+            --cov-report=term \
+            --cov-report=xml \
+            --cov-fail-under=80
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
   sandbox:
     name: sandbox image (build + container smoke)
     runs-on: ubuntu-latest
@@ -114,7 +149,7 @@ jobs:
         run: |
           python -m review_runtime.cli review \
             --diff review_runtime/evals/fixtures/minimal.diff \
-            --group A --dry-run --data-dir "$WORK/data"
+            --group A --data-dir "$WORK/data"
           python -c "import json,pathlib; r=json.loads(pathlib.Path('reports/review.json').read_text(encoding='utf-8')); assert r['run_id'].startswith('review-'); assert r['stop_reason']; print('review smoke ok:', r['run_id'], r['stop_reason'])"
       - name: Five-group runner and metrics (sample)
         env:
@@ -148,6 +183,28 @@ jobs:
                       run["run_id"], key, value
                   )
           print("metrics ok:", len(result["runs"]), "runs")
+          PY
+      - name: Evaluation smoke (offline sample)
+        env:
+          WORK: ${{ runner.temp }}
+        run: |
+          python scripts/evaluate.py \
+            --dataset review_runtime/evals/fixtures/sample.yaml \
+            --groups A,B,C,D,Dprime \
+            --out "$WORK/eval" --trace-dir "$WORK/eval-traces"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          work = Path(os.environ["WORK"])
+          result = json.loads(
+              (work / "eval" / "evaluation.json").read_text(encoding="utf-8")
+          )
+          assert result["evaluation_mode"] == "deterministic_replay"
+          assert result["summary"]["A"]["metrics"]["recall"]["n"] >= 1
+          assert (work / "eval" / "evaluation.md").is_file()
+          print("evaluation smoke ok:", result["summary"].keys())
           PY
       - name: Upload smoke reports
         if: always()

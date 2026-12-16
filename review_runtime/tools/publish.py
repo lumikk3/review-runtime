@@ -144,7 +144,7 @@ async def _execute(command: list[str], timeout_s: float):
         stdout, stderr = await asyncio.wait_for(
             process.communicate(), timeout=timeout_s
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         process.kill()
         await process.communicate()
         return None, "", "", True

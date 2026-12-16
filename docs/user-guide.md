@@ -90,7 +90,7 @@ python -m pytest -q
 在项目根目录执行：
 
 ```bash
-python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
 ```
 
 参数解释：
@@ -99,7 +99,7 @@ python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
 |---|---|
 | `--diff` | 要评审的补丁文件路径 |
 | `--group A` | 使用 A 组配置，单角色、最快 |
-| `--dry-run` | 演练模式，不真正发评论、不跑测试 |
+| `--confirm <TOKEN>` | 确认一次待人工审批的写操作；TOKEN 来自上一次运行输出的确认令牌 |
 
 然后查看报告：
 
@@ -167,7 +167,7 @@ cmd /c "git diff origin/main...HEAD > my.diff"
 ### 4. 运行
 
 ```bash
-python -m review_runtime.cli review --diff my.diff --group B --dry-run
+python -m review_runtime.cli review --diff my.diff --group B
 ```
 
 组别怎么选：
@@ -187,7 +187,7 @@ python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset evals/fi
 python -m review_runtime.evals.metrics --from-trace traces/
 ```
 
-注意：这个例子用的是**内置样例数据集**，输出会标注“样例数据，非真实评测结果”。真实数据集怎么准备见 [`docs/real-dataset-plan.md`](./real-dataset-plan.md)。
+注意：这个例子用的是**内置样例数据集**，输出会标注“样例数据，非真实评测结果”。真实数据集怎么准备见 [`docs/eval.md`](./eval.md)。
 
 ---
 
@@ -237,7 +237,7 @@ python -m review_runtime.evals.metrics --from-trace traces/
 | `completed` | 正常完成 | 看 findings |
 | `stuck` | 连续失败触发保护 | 换更大模型或缩小 diff |
 | `budget_exceeded` | 超出 token 预算 | 拆小 diff 或调大预算 |
-| `needs_human` | 写操作等待确认 | 再运行同一命令表示确认 |
+| `needs_human` | 写操作等待确认 | 用输出的一次性令牌 `--confirm <TOKEN>` 重跑 |
 
 ---
 
@@ -257,7 +257,7 @@ python -m review_runtime.evals.metrics --from-trace traces/
 
 **Q4：D 组跑一半停下来**
 
-`run_tests`、`post_review_comment` 属于写操作，会暂停等待人工确认。这是安全设计；再执行一次同样的命令即表示确认。
+`run_tests`、`post_review_comment` 属于写操作，会暂停等待人工确认，并输出一次性确认令牌。这是安全设计：只有用 `--confirm <TOKEN>` 重跑才会执行；重跑本身不再等于确认。CI / 无人值守环境请设置 `REVIEW_DISABLE_WRITES=1`，写工具会被直接拒绝。
 
 **Q5：想跑 Docker 沙箱测试**
 
@@ -327,10 +327,10 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 
 # 单次评审（无 Key，内置样例）
-python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A --dry-run
+python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
 
 # 单次评审（真实模型）
-python -m review_runtime.cli review --diff my.diff --group B --dry-run
+python -m review_runtime.cli review --diff my.diff --group B
 
 # 五组实验 + 指标
 python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset evals/fixtures/sample.yaml --out reports/

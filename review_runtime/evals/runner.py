@@ -10,16 +10,16 @@ from pathlib import Path
 from typing import Any
 
 import review_runtime.tools  # noqa: F401
-from review_runtime.config import GROUP_CONFIGS, Config
+from review_runtime.aggregation.report import write_report
+from review_runtime.config import GROUP_CONFIGS, PROMPT_VERSION, Config
 from review_runtime.evals.metrics import (
-    INPUT_USD_PER_MILLION,
-    OUTPUT_USD_PER_MILLION,
     SAMPLE_WARNING,
     attach_run_snapshot,
     compute_metrics,
     load_cases,
     resolve_diff,
 )
+from review_runtime.evals.pricing import load_pricing
 from review_runtime.llm import LLMClient, LLMResponse, create_client, infer_role
 from review_runtime.models import Finding, Message, ReviewReport
 from review_runtime.runtime.loop import _run_id, run_review
@@ -135,7 +135,7 @@ class FixtureReplayClient:
         if not GROUP_CONFIGS[self.group]["multi_role"]:
             sequence = list(self.case["single"])
             if self.group == "C":
-                rounds = int(GROUP_CONFIGS[self.group]["self_review_rounds"])
+                rounds = int(GROUP_CONFIGS[self.group]["self_review_rounds"] or 0)
                 sequence.extend([self.case["single"][-1]] * rounds)
             return sequence
         if role == "orchestrator":
@@ -159,12 +159,8 @@ class FixtureReplayClient:
         return response
 
 
-def _copy_run_reports(run_id: str, out: Path) -> None:
-    source = Path("reports")
-    if source.resolve() == out.resolve():
-        return
-    for suffix in ("json", "md"):
-        shutil.copyfile(source / f"{run_id}.{suffix}", out / f"{run_id}.{suffix}")
+def _write_run_reports(report: ReviewReport, out: Path) -> None:
+    write_report(report, out)
 
 
 def _ratio(numerator: float, denominator: float) -> float | None:
@@ -241,13 +237,18 @@ def _group_summaries(runs: list[dict]) -> dict[str, dict[str, Any]]:
 def run_experiments(groups: tuple[str, ...], dataset: str | None,
                     out: str | Path = "reports/",
                     trace_dir: str | Path = "traces/",
-                    resume: bool = False) -> dict:
+                    resume: bool = False,
+                    pricing_path: str | Path | None = None) -> dict:
     cases, dataset_path, is_sample = load_cases(dataset)
+    pricing = load_pricing(pricing_path)
     output = Path(out)
     traces = Path(trace_dir)
     output.mkdir(parents=True, exist_ok=True)
     traces.mkdir(parents=True, exist_ok=True)
-    replays = json.loads(REPLAY_FIXTURE.read_text(encoding="utf-8")) if is_sample else None
+    replays = (
+        json.loads(REPLAY_FIXTURE.read_text(encoding="utf-8"))
+        if is_sample else {"cases": {}}
+    )
     runs = []
 
     for case in cases:
@@ -289,8 +290,9 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
                 events,
                 case["labels"],
                 bool(case.get("is_negative", len(case["labels"]) == 0)),
+                pricing=pricing,
             )
-            _copy_run_reports(run_id, output)
+            _write_run_reports(report, output)
             runs.append({
                 "case_id": case["case_id"],
                 "group": group,
@@ -309,11 +311,14 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
         ),
         "is_real_model": not is_sample,
         "metric_schema_version": 2,
+        "prompt_version": PROMPT_VERSION,
         "dataset": str(dataset_path),
         "pricing": {
-            "model": "gpt-4o-mini",
-            "input_usd_per_million_tokens": INPUT_USD_PER_MILLION,
-            "output_usd_per_million_tokens": OUTPUT_USD_PER_MILLION,
+            "model": pricing.model,
+            "input_usd_per_million": pricing.input_usd_per_million,
+            "output_usd_per_million": pricing.output_usd_per_million,
+            "known": pricing.known,
+            "source": pricing.source,
         },
         "group_configs": GROUP_CONFIGS,
         "runs": runs,
@@ -335,13 +340,15 @@ def main() -> None:
         "--resume", action="store_true",
         help="复用已有 trace/内容库（默认每次重新跑，避免静默复用旧结果）",
     )
+    parser.add_argument("--pricing", help="价格配置 YAML")
     args = parser.parse_args()
     groups = tuple(item.strip() for item in args.groups.split(",") if item.strip())
     unknown = set(groups) - set(GROUP_CONFIGS)
     if not groups or unknown or len(set(groups)) != len(groups):
         parser.error(f"groups 必须是不重复的实验组名称，收到：{args.groups}")
     result = run_experiments(
-        groups, args.dataset, args.out, args.trace_dir, resume=args.resume
+        groups, args.dataset, args.out, args.trace_dir, resume=args.resume,
+        pricing_path=args.pricing,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

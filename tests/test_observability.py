@@ -3,12 +3,12 @@ from __future__ import annotations
 import asyncio
 import json
 
+import review_runtime.tools  # noqa: F401  触发工具注册
 from review_runtime.models import Blackboard, Message, RunState
 from review_runtime.runtime import context as context_mod
 from review_runtime.runtime.observability import bind_run
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import dispatch
-import review_runtime.tools  # noqa: F401  触发工具注册
 
 
 def _state(run_id="run-audit-1"):

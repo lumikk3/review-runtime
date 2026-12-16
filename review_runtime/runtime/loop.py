@@ -2,20 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
+import os
 import time
 from dataclasses import replace
 
 from pydantic import ValidationError
 
 from review_runtime.aggregation.report import build_report
-
 from review_runtime.config import (
     BACKOFF_S,
     GROUP_CONFIGS,
     MAX_STEPS_PER_ROLE,
-    Config,
     STUCK_WINDOW,
+    Config,
 )
 from review_runtime.llm import LLMClient, LLMRequestError, LLMResponse
 from review_runtime.models import (
@@ -53,6 +54,32 @@ _ACTIVE_PHASES = ("PLAN", "ACT", "OBSERVE")
 def action_signature(name: str, args: dict) -> str:
     value = f"{name}:{json.dumps(args, sort_keys=True)}"
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+def writes_disabled() -> bool:
+    """CI / 无人值守环境的硬开关：任何写工具都直接拒绝，不能靠重跑确认。"""
+    return os.getenv("REVIEW_DISABLE_WRITES", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def pending_confirmation(board: Blackboard) -> dict | None:
+    """返回当前等待人工确认的写操作，供 CLI / Dashboard 展示一次性令牌。"""
+    awaiting = next((
+        decision for decision in board.decisions
+        if decision.startswith(_AWAITING_PREFIX)
+    ), None)
+    if awaiting is None:
+        return None
+    call = json.loads(awaiting[len(_AWAITING_PREFIX):])
+    confirmation_id = call.get("confirmation_id") or action_signature(
+        call["name"], call.get("args", {})
+    )
+    return {
+        "confirmation_id": confirmation_id,
+        "tool": call["name"],
+        "args": call.get("args", {}),
+    }
 
 
 def _pending_tools(board: Blackboard) -> list[dict]:
@@ -324,8 +351,9 @@ def _emit(trace: TraceWriter, state: RunState, *, input_tokens: int,
 
 
 async def run_review(diff: str, config: Config, client: LLMClient,
-                     trace: TraceWriter) -> ReviewReport:
-    run_id = _run_id(diff, config.group)
+                     trace: TraceWriter, confirm: str | None = None,
+                     run_id: str | None = None) -> ReviewReport:
+    run_id = run_id or _run_id(diff, config.group)
     set_run_context(run_id, trace.data_dir)
     experiment = GROUP_CONFIGS[config.group]
     resumed = True
@@ -358,16 +386,22 @@ async def run_review(diff: str, config: Config, client: LLMClient,
 
     confirmed_signature = None
     if state.phase == "NEEDS_HUMAN":
-        awaiting = next((
-            decision for decision in board.decisions
-            if decision.startswith(_AWAITING_PREFIX)
-        ), None)
-        if awaiting is not None:
-            call = json.loads(awaiting[len(_AWAITING_PREFIX):])
-            confirmed_signature = action_signature(call["name"], call["args"])
-            board.decisions.remove(awaiting)
+        request = pending_confirmation(board)
+        if request is not None and confirm is not None and hmac.compare_digest(
+            confirm.strip(), request["confirmation_id"]
+        ):
+            awaiting = next((
+                decision for decision in board.decisions
+                if decision.startswith(_AWAITING_PREFIX)
+            ), None)
+            confirmed_signature = request["confirmation_id"]
+            if awaiting is not None:
+                board.decisions.remove(awaiting)
             state.phase = "ACT"
             state.step += 1
+        elif request is not None:
+            # 没有匹配的一次性令牌时不执行、不修改状态，避免「重跑即确认」。
+            return _build_report(state, board, config.group, "needs_human")
         else:
             state.phase = "PLAN"
     else:
@@ -428,7 +462,7 @@ async def run_review(diff: str, config: Config, client: LLMClient,
                     parsed = _parse_report_response(response)
                     if isinstance(parsed, ReviewReport):
                         round_number = _self_review_round(board)
-                        if round_number < int(experiment["self_review_rounds"]):
+                        if round_number < int(experiment["self_review_rounds"] or 0):
                             _set_self_review_round(board, round_number + 1)
                             instruction = (
                                 f"自我复查第 {round_number + 1}/"
@@ -455,10 +489,18 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             current_tool_call_id = call.get("id")
             tool_signature = action_signature(tool_name, args)
             current_signature = tool_signature
-            if tool_name in _GATED_TOOLS and tool_signature != confirmed_signature:
-                _set_pending_tools(board, [call] + pending[1:])
+            if tool_name in _GATED_TOOLS and writes_disabled():
+                current_result = error_result(
+                    "PERMISSION_DENIED",
+                    f"写操作 {tool_name!r} 已被 REVIEW_DISABLE_WRITES 禁用",
+                    "在无人值守环境保持禁用；人工运行时去掉该环境变量并用 --confirm 确认",
+                )
+                state.phase = "OBSERVE"
+            elif tool_name in _GATED_TOOLS and tool_signature != confirmed_signature:
+                _set_pending_tools(board, [call, *pending[1:]])
                 board.decisions.append(_AWAITING_PREFIX + json.dumps(
-                    call, ensure_ascii=False, sort_keys=True
+                    {**call, "confirmation_id": tool_signature},
+                    ensure_ascii=False, sort_keys=True,
                 ))
                 state.phase = "NEEDS_HUMAN"
                 level = budget_level(messages, state.token_budget)
@@ -472,12 +514,14 @@ async def run_review(diff: str, config: Config, client: LLMClient,
                 )
                 trace.checkpoint(state, board)
                 return _build_report(state, board, config.group, "needs_human")
-            confirmed_signature = None
-            current_result = await _dispatch_with_backoff(
-                "orchestrator", tool_name, args, tool_signature, state, board, store
-            )
-            state.recent_actions.append(tool_signature)
-            state.phase = "OBSERVE"
+            else:
+                confirmed_signature = None
+                current_result = await _dispatch_with_backoff(
+                    "orchestrator", tool_name, args, tool_signature,
+                    state, board, store,
+                )
+                state.recent_actions.append(tool_signature)
+                state.phase = "OBSERVE"
 
         if current_result is not None:
             if tool_name is None:
@@ -500,15 +544,12 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             else:
                 state.consecutive_failures += 1
                 _set_last_error(board, current_result)
-                code = current_result.error["code"]
+                code = (current_result.error or {}).get("code", "INTERNAL")
                 recovery = classify(code)
                 if recovery.strategy in {"feed_back", "repair"}:
-                    attempts = _recovery_attempts(
-                        board, current_signature, code
-                    ) + 1
-                    _set_recovery_attempts(
-                        board, current_signature, code, attempts
-                    )
+                    signature = current_signature or ""
+                    attempts = _recovery_attempts(board, signature, code) + 1
+                    _set_recovery_attempts(board, signature, code, attempts)
                     if recovery.strategy == "repair" and attempts > recovery.max_attempts:
                         if _PARSE_FALLBACK not in board.decisions:
                             board.decisions.append(_PARSE_FALLBACK)
@@ -531,7 +572,10 @@ async def run_review(diff: str, config: Config, client: LLMClient,
         )
         _set_budget_level(board, level)
         if experiment["context_budget"]:
-            def _record_summary(response: LLMResponse, latency_ms: float) -> None:
+            def _record_summary(
+                response: LLMResponse, latency_ms: float,
+                level: str = level, current_watermark: float = current_watermark,
+            ) -> None:
                 tokens = response.input_tokens + response.output_tokens
                 state.used_tokens += tokens
                 trace.record_response(

@@ -1,0 +1,37 @@
+# Changelog
+
+## [0.2.0] - 2026-12-17
+
+### Added
+
+- `scripts/evaluate.py` / `review_runtime.evals.evaluate`：one-shot baseline、重复运行、bootstrap 95% CI、配对比较、结果表。
+- `review_runtime/evals/pricing.py` + `pricing.yaml`：按模型显式配置单价，未知模型不借用其他价格。
+- `scripts/fetch_prs.py`：抓取公开已合并 PR diff，生成待人工标注的数据集骨架。
+- 真实/注入缺陷数据集模板与评测协议 `docs/eval.md`。
+- 写操作一次性确认令牌 `--confirm <TOKEN>`；`REVIEW_DISABLE_WRITES=1` 供 CI 硬禁用。
+- MCP HTTP/SSE 可选 Bearer token（`--token` / `REVIEW_MCP_TOKEN`）。
+- 日志递归脱敏；prompt injection、角色伪造、MCP 访问控制回归测试。
+- ruff / mypy / pytest-cov 配置与 CI 质量门禁；覆盖率阈值 80%。
+- GitHub Action CI 中的评测入口 smoke。
+- `docs/design.md`、`docs/security.md`、`docs/roadmap.md`、`docs/devlog.md`、`README.en.md`。
+- MIT LICENSE、包元数据、console entry points。
+
+### Changed
+
+- `build_report` 改为纯函数；报告落盘走显式 `write_report(report, output_dir)`，不再写当前工作目录。
+- CLI 移除无效的 `--dry-run`，改为 `--confirm`；文档与工作流同步。
+- 多角色/Verifier 回放与角色测试适配新确认流程。
+- Dashboard 只保留包内静态资源，删除 `docs/console` 重复副本与 1.9MB 生成数据。
+- 指标成本改由 pricing 配置驱动；TraceEvent 增加可选终态快照字段，指标读取更类型安全。
+- `STATUS.md` 移至 `docs/devlog.md`；`docs/real-dataset-plan.md` 改为 `docs/roadmap.md`。
+
+### Fixed
+
+- Windows 下 MCP / CLI / skill 子进程输出编码导致的测试失败。
+- MCP HTTP 未认证时的访问控制缺口。
+- 指标对缺失终态字段的 `hasattr` 误判。
+- ruff 全量清零、mypy 全量清零。
+
+## [0.1.0] - 2026-12-12
+
+- 初始版本：状态机、上下文预算、工具分发、错误恢复、多角色、Trace/回放、五组实验、Docker 沙箱、MCP、SKILLS、A2A、GitHub Action。

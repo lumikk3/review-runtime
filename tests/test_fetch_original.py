@@ -3,7 +3,6 @@
 import asyncio
 
 import review_runtime.tools  # noqa: F401
-
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import REGISTRY
 from review_runtime.tools.diff import fetch_original

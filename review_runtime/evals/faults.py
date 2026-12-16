@@ -21,6 +21,7 @@ from review_runtime.runtime.loop import (
     _recovery_attempts,
     _run_id,
     action_signature,
+    pending_confirmation,
     run_review,
 )
 from review_runtime.runtime.store import ContentStore
@@ -173,7 +174,7 @@ async def _role_timeout(root: Path) -> str:
         try:
             await asyncio.wait_for(role(name, delay), timeout=0.005)
             return name, True
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return name, False
 
     results = await asyncio.gather(
@@ -266,7 +267,14 @@ async def _sandbox_failure(root: Path) -> str:
         paused = await run_review(diff, Config(), client, trace)
         if paused.stop_reason != "needs_human":
             return f"stop_reason={paused.stop_reason};retries=0"
-        report = await run_review(diff, Config(), client, trace)
+        _, paused_board = trace.resume(paused.run_id)
+        request = pending_confirmation(paused_board)
+        if request is None:
+            return f"stop_reason={paused.stop_reason};retries=0;missing_confirmation"
+        report = await run_review(
+            diff, Config(), client, trace,
+            confirm=request["confirmation_id"],
+        )
         _, board = trace.resume(report.run_id)
         retries = _recovery_attempts(
             board, action_signature("run_tests", args), "PERMISSION_DENIED"
