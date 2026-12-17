@@ -1,55 +1,72 @@
-# 真实模型 pilot（n=1）
+# 真实模型 pilot（n=1，含一次失败尝试）
 
-这不是统计评测结果，只是一次真实模型运行的可复现快照，用来证明：
+这不是统计评测结果，而是一次真实模型运行的可复现快照，用来证明：
 
-1. 报告不是手写的：`report-b.json` 是 playground 一次真实评审的落盘产物。
+1. 报告不是手写的：`report-b.json` 是真实模型在 playground diff 上的落盘产物。
 2. 标签可以先人工补，再对报告逐条评分：`scripts/score_report.py` 直接读取报告与标签。
 3. 失败和局限可以被公开记录，而不是只展示成功案例。
 
 ## 来源
 
 - 仓库：`lumikk3/review-runtime-playground`
-- 分支：`main` 上的演示改动（`app/cart.py`、`app/coupon.py`、`tests/test_cart.py`）
-- 实验组：`B`（预算组，单角色；组定义见 `review_runtime/config.py`）
-- 文件：
-  - `pr.diff`：评审输入
-  - `report-b.json`：真实运行落盘报告
-  - `report-b.md`：同一报告的可读版本
-  - `dataset.yaml`：人工标签
-  - `provenance.json`：当前报告的可追溯状态
+- 输入：`pr.diff`（`app/cart.py`、`app/coupon.py`、`tests/test_cart.py`）
+- 实验组：`B`（预算组，单角色）
+- 模型：`deepseek-v4.1-flash`
+- prompt：`2026-12-17-r1`
+- 代码版本：`2966805aebca`
+- 运行时间：2026-12-17T14:02:39Z
 
-## 溯源状态（重要）
+文件：
 
-当前 `report-b.json` 是 **legacy_unverified**：
+- `pr.diff`：评审输入
+- `report-b.json`：当前 live 报告
+- `report-b.md`：同一报告的可读版本
+- `dataset.yaml`：人工标签
+- `provenance.json`：报告与两次尝试的溯源记录
+- `failed-runs/2026-12-17-blocked/`：第一次失败尝试
 
-- 原报告没有记录 `model`、`prompt_version`、`git_sha`、`generated_at`；
-- 报告里的 finding id 为 `h00/h01/h02`，这是组 B（单角色）按 hunk_id 输出，不是旧代码证据；
-- 本机没有 `LLM_API_KEY`，本轮没有用当前代码重新跑真实模型，因此不伪造新报告。
+## 两次尝试
 
-`provenance.json` 记录了报告和 diff 的 sha256，并明确标记这一状态。当前代码已支持在报告中写入：
+| attempt | stop_reason | findings | 处理 |
+|---:|---|---:|---|
+| 1 | `blocked` | 0 | 保留为失败样本；当时未保留 trace，无法归因到具体 error code |
+| 2 | `completed` | 9 | 作为当前 pilot |
 
-```json
-"metadata": {
-  "model": "...",
-  "prompt_version": "...",
-  "git_sha": "...",
-  "diff_sha256": "...",
-  "evaluation_mode": "live",
-  "generated_at": "..."
-}
-```
+第一次运行在 2 步、3,354 token 后 `blocked`，没有产出 finding。第二次同 diff / 同模型 / 同组运行成功。这说明单次真实运行并不稳定，不能只拿“成功那一次”当总体效果；重生成脚本已改为失败时保留 trace。
 
-重新生成需要本机有真实模型 key（`LLM_API_KEY` 或 `review_runtime.local.env`）：
+## 评分
 
-```powershell
-python scripts/regenerate_pilot.py --force
-```
+`score_report.py` 按文件 + 类别 + 行号 IoU > 0.50 评分：
 
-脚本只接受 `evaluation_mode=live` 的报告；如果运行被回放客户端接管，会拒绝覆盖 pilot。
+| findings | labels | matched | precision | recall | line accuracy | FP |
+|---:|---:|---:|---:|---:|---:|---:|
+| 9 | 7 | 5 | 55.6% | 71.4% | 55.6% | 4 |
+
+命中的 5 个标签：
+
+1. `average([])` 除零；
+2. `first_item` 空列表守卫被删除；
+3. `apply_coupon` 返回值语义变化；
+4. 多个优惠码叠加超过原价；
+5. `parse_coupon` 缺少输入校验。
+
+未命中的 2 个标签：
+
+- 测试回归标签是 `tests/test_cart.py:13-18`，报告只报了 `17-18`，IoU = 2/6 = 0.33，低于 0.50；报告实际上抓到了断言被改写，是标签区间过宽。
+- `app/coupon.py:14` 缺少末尾换行没有报出；报告报的是第 5 行 docstring 引号风格。
+
+4 条未命中标签的 finding（指标意义上的 FP）：
+
+- `app/cart.py:19-20` 安全类“缺少输入校验”，与同区域的 bug 标签类别不同；
+- `app/coupon.py:5` docstring 引号风格；
+- `tests/test_cart.py:17-18` 断言回归，行号区间未覆盖标签；
+- `tests/test_cart.py:13-14` 缺少空输入测试。
+
+这些 finding 并非都“错”：有的是类别/行号粒度不一致，有的是真实但不在标签内。这也说明单一 IoU 标签会惩罚合理的多角度报告，真实评测需要更细的标注规则。
 
 ## 标签怎么来的
 
-项目作者对照 diff 和这份报告整理标签，因此这是一次“报告与标签是否自洽”的检查，不是盲标后的独立 recall 测量。
+项目作者对照 diff 和报告整理标签，因此这是一次“报告与标签是否自洽”的检查，不是盲标后的独立 recall 测量。标签覆盖：
 
 - 空列表求平均导致除零
 - 删除 `first_item` 的空列表守卫
@@ -59,18 +76,28 @@ python scripts/regenerate_pilot.py --force
 - 测试断言随实现同步修改，覆盖被删除
 - 文件末尾缺少换行
 
-这些标签没有经过第二人独立复核，存在作者偏见；因此下面的分数只能说明“这条报告和这组标签一致”，不能说明模型在真实 PR 上的普遍水平。
+这些标签没有经过第二人独立复核，存在作者偏见；分数只能说明报告与这组标签的吻合程度，不能说明模型在真实 PR 上的普遍水平。
 
 ## 复现评分
 
 ```powershell
-python scripts/score_report.py --report review_runtime/evals/real_pilot/report-b.json --dataset review_runtime/evals/real_pilot/dataset.yaml
+python scripts/score_report.py --report review_runtime/evals/real_pilot/report-b.json --dataset review_runtime/evals/real_pilot/dataset.yaml --markdown
 ```
 
-需要注意：`report-b.json` 的 `run_id` 必须与 `pr.diff` + 组 `B` 计算出的 `run_id` 一致，脚本会校验；不一致说明报告和 diff 配错了。
+`report-b.json` 的 `run_id` 必须与 `pr.diff` + 组 `B` 计算出的 `run_id` 一致，脚本会校验；不一致说明报告和 diff 配错了。
+
+## 重新生成
+
+需要真实模型 key（`LLM_API_KEY` 或 `review_runtime.local.env`）：
+
+```powershell
+python scripts/regenerate_pilot.py --force
+```
+
+脚本只接受 `evaluation_mode=live` 且 `stop_reason=completed` 的报告；失败运行会保留到 `failed-runs/`，不会覆盖当前 pilot。
 
 ## 怎么在面试里讲
 
-- 先说结论：这是一次 n=1 的真实运行，不是 benchmark。
-- 再说它证明了什么：真实模型输出可以落盘、可以按统一指标评分、可以暴露“报告里的 hunk 编号冲突”这类真实问题；新报告还会带模型、prompt、git sha 和 diff sha，能回答“哪版代码、哪个模型跑的”。
+- 先说结论：这是 n=1 的真实运行，而且第一次失败了；不是 benchmark。
+- 再说它证明了什么：真实模型输出可以落盘、可以按统一指标评分、能暴露标签粒度问题，且报告带 model / prompt / git sha / diff sha。
 - 最后说它没证明什么：样本量为 1、标签非独立、没有重复运行和置信区间；要得到效果结论，必须跑 `docs/eval.md` 里的真实标注集协议。

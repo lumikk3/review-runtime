@@ -135,7 +135,7 @@ python scripts/evaluate.py \
 ## 9. 当前证据状态
 
 - 主指标来自确定性回放：只能证明链路正确；
-- 真实模型只有 `minimal.diff` 上的单次五组试点（n=1）；
+- 真实模型只有 `minimal.diff` 上的单次五组试点（n=1），以及 playground pilot 的两次运行（一次 blocked、一次 completed，9 findings / 5/7 命中）；
 - 仓库因此把结果表留为占位，不把回放 1.0 写成效果结论；
 - 下一步：30 注入 + 30 真实 PR、3 次重复、baseline 与五组同批运行，替换占位表。
 

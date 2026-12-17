@@ -11,7 +11,7 @@
 ## 先看结论（2026-12-17）
 
 - **机制与工程完成度可以作为面试材料**：187 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
-- **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1）和 playground 上的一次 pilot（n=1），**不构成质量结论**。
+- **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1）和 playground pilot 的两次运行（一次 blocked、一次 completed，9 findings / 5/7 命中），**不构成质量结论**。
 - 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
 - 横向对比、案例、失败分析、生产化与可观测设计已单独成文，见文末文档索引。
@@ -174,13 +174,13 @@ python -m review_runtime.evals.metrics --from-trace traces/
 
 ### 真实 pilot（n=1，playground）
 
-playground 上的一次真实 B 组运行，7 条 finding 与人工标签全部命中。但标签是作者对照报告整理的，**不是盲标**，所以只能说明报告与标签自洽，不能当独立 recall：
+playground 上的一次真实 B 组运行。模型是 `deepseek-v4.1-flash`，代码版本 `2966805aebca`，prompt `2026-12-17-r1`。第一次运行 `blocked` 且 0 finding，保留为失败样本；第二次 `completed`，9 条 finding 命中 5/7 个标签：
 
 | report | findings | labels | precision | recall | line accuracy | stop | provenance |
 |---|---:|---:|---:|---:|---:|---|---|
-| playground B | 7 | 7 | 100% | 100% | 100% | completed | `legacy_unverified` |
+| playground B | 9 | 7 | 55.6% | 71.4% | 55.6% | completed | `live` |
 
-原报告没有记录 model / prompt / git sha；`provenance.json` 已明确标记，当前环境没有真实模型 key，因此没有伪造新报告。有 key 后用 `python scripts/regenerate_pilot.py --force` 重跑，新报告会带完整元数据。
+这不是“全对”的演示：4 条 finding 未命中标签，其中至少两条是真实但不在标签内的多角度报告；测试回归标签的行号区间也过宽。标签由作者对照 diff 与报告整理，**不是盲标**，所以只能说明报告与这组标签的吻合程度。失败尝试、原因缺口和标签问题都保留在 [real_pilot/README.md](review_runtime/evals/real_pilot/README.md) 与 [案例 02](docs/case-studies/02-live-pilot.md)。
 
 评分命令与限制见 [real_pilot/README.md](review_runtime/evals/real_pilot/README.md)，分析见 [案例 02](docs/case-studies/02-live-pilot.md)。
 

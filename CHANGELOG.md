@@ -26,6 +26,7 @@
 - 报告 `metadata`（model / prompt_version / git_sha / diff_sha256 / evaluation_mode），不进入模型可见 schema。
 - `scripts/regenerate_pilot.py`：只接受 live 报告，缺 key 或回放时拒绝覆盖 pilot；现有 pilot 增加 `provenance.json`。
 - 报告层修复：冲突按归一化内容去重；`verify_finding` 对同一 finding 返回首次 verdict；过滤去重后残留的孤儿 verdict。
+- 真实 pilot 重跑：`deepseek-v4.1-flash`，第一次 blocked、第二次 9 条 finding / 5/7 个标签命中；失败尝试与 live 元数据均已入库。
 
 ### Changed
 

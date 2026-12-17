@@ -1,18 +1,33 @@
 {
   "schema_version": 1,
-  "status": "legacy_unverified",
+  "status": "live",
   "run_id": "review-c6a83b2e56727d03-b",
   "group": "B",
   "report": "report-b.json",
-  "report_sha256": "6d04705c4abcde5d28893b1b70fce59728cd6f78cdfa06afcf6699053050cb0e",
-  "diff": "pr.diff",
-  "diff_sha256": "c6a83b2e56727d030fe132f9a4abfb34e6433ef8cb43498816ef8a00806d1f50",
-  "model": null,
-  "prompt_version": null,
-  "git_sha": null,
-  "generated_at": null,
-  "recorded_at": "2026-12-17T13:42:43+00:00",
-  "reason": "原始报告未记录 model / prompt_version / git_sha；当前环境没有 LLM_API_KEY，未用当前代码重跑。",
+  "metadata": {
+    "schema_version": 1,
+    "group": "B",
+    "diff_sha256": "c6a83b2e56727d030fe132f9a4abfb34e6433ef8cb43498816ef8a00806d1f50",
+    "prompt_version": "2026-12-17-r1",
+    "model": "deepseek-v4.1-flash",
+    "evaluation_mode": "live",
+    "generated_at": "2026-12-17T14:02:39+00:00",
+    "git_sha": "2966805aebcad96eb0c3e9f42fcbed45359d71d0"
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "stop_reason": "blocked",
+      "findings": 0,
+      "report": "failed-runs/2026-12-17-blocked/report-b.json"
+    },
+    {
+      "attempt": 2,
+      "stop_reason": "completed",
+      "findings": 9,
+      "report": "report-b.json"
+    }
+  ],
   "labels": "manual_non_blind",
-  "note": "报告 ID 为 h00/h01/h02 属于单角色组按 hunk_id 输出，不是旧代码证据。"
+  "note": "两次运行同一 diff/模型/组：第一次 blocked 且 0 finding，保留在 failed-runs；第二次 completed，作为当前 pilot。"
 }

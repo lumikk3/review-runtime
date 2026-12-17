@@ -16,14 +16,15 @@
 - 回归：角色 prompt 契约测试、Demo 资产测试、真实报告评分测试。
 - 聚合：冲突去重、Verifier 幂等、过滤去重后孤儿 verdict。
 - 溯源：报告 `metadata`（model/prompt/git/diff/mode）；pilot 增加 `provenance.json` 与重生成脚本。
+- 真实 pilot：第二次 live 运行 9 条 finding、5/7 命中；第一次 blocked 已保留为失败样本。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
-| P0 | 用真实 key 重跑 pilot（`scripts/regenerate_pilot.py`） | 带 model/prompt/git sha 的 live 报告 |
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
+| P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |
 | P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |
 | P1 | 真实 run 的录屏（不是截图轮播） | README demo 区 |
 | P1 | 第二人盲标与标注一致性检查 | 降低作者偏见 |

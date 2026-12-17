@@ -373,6 +373,10 @@ async def _run_review_impl(diff: str, config: Config, client: LLMClient,
         )
         board = Blackboard()
     store = ContentStore(trace.data_dir / "content.sqlite3")
+    # 元数据随 checkpoint 持久化；resume 时不能重新生成 generated_at，
+    # 否则同一个 run 的两次读取会得到不同报告。
+    if not state.metadata:
+        state.metadata.update(report_metadata(diff, client, config.group))
     messages = _initial_messages(diff, board, resumed)
     if experiment["multi_role"]:
         from review_runtime.runtime.roles import reviewer_messages
@@ -645,5 +649,6 @@ async def run_review(diff: str, config: Config, client: LLMClient,
     report = await _run_review_impl(
         diff, config, client, trace, confirm=confirm, run_id=run_id
     )
-    report.metadata.update(report_metadata(diff, client, config.group))
+    if not report.metadata:
+        report.metadata.update(report_metadata(diff, client, config.group))
     return report

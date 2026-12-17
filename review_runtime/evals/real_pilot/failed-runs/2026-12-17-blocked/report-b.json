@@ -1,0 +1,24 @@
+{
+  "run_id": "review-c6a83b2e56727d03-b",
+  "group": "B",
+  "findings": [],
+  "verdicts": [],
+  "conflicts": [],
+  "stop_reason": "blocked",
+  "metrics": {
+    "steps": 2.0,
+    "cumulative_tokens": 3354.0,
+    "context_peak_tokens": 3050.0,
+    "false_positive_intercepted": 0.0
+  },
+  "metadata": {
+    "schema_version": 1,
+    "group": "B",
+    "diff_sha256": "c6a83b2e56727d030fe132f9a4abfb34e6433ef8cb43498816ef8a00806d1f50",
+    "prompt_version": "2026-12-17-r1",
+    "model": "deepseek-v4.1-flash",
+    "evaluation_mode": "live",
+    "generated_at": "2026-12-17T14:00:34+00:00",
+    "git_sha": "2966805aebcad96eb0c3e9f42fcbed45359d71d0"
+  }
+}

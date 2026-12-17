@@ -100,6 +100,7 @@ class RunState:
     consecutive_failures: int = 0
     stop_reason: str | None = None
     actor_role: str = "orchestrator"
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

@@ -200,6 +200,7 @@ def build_report(state: RunState, board: Blackboard,
             "context_peak_tokens": float(state.context_peak),
             "false_positive_intercepted": float(len(intercepted)),
         },
+        metadata=dict(getattr(state, "metadata", {}) or {}),
     )
     return report
 

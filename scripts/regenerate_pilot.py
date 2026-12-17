@@ -108,6 +108,25 @@ def main() -> None:
         md_source = work / "reports" / f"{run_id}.md"
         if not json_source.is_file():
             raise SystemExit(f"CLI 没有生成报告：{json_source}")
+
+        if report.get("stop_reason") != "completed":
+            failed_dir = (
+                PILOT / "failed-runs"
+                / f"{metadata.get('generated_at', 'unknown').replace(':', '-')}"
+                f"-{report.get('stop_reason', 'unknown')}"
+            )
+            failed_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(json_source, failed_dir / "report.json")
+            if md_source.is_file():
+                shutil.copyfile(md_source, failed_dir / "report.md")
+            traces = work / "data" / "traces"
+            if traces.is_dir():
+                shutil.copytree(traces, failed_dir / "traces", dirs_exist_ok=True)
+            raise SystemExit(
+                f"运行未完成（{report.get('stop_reason')}），未覆盖 pilot；"
+                f"失败产物保留在 {failed_dir}。"
+            )
+
         shutil.copyfile(json_source, target)
         shutil.copyfile(md_source, PILOT / f"report-{args.group.lower()}.md")
         provenance = {
