@@ -1,0 +1,6 @@
+--- a/app/db.py
++++ b/app/db.py
+@@ -1,2 +1,3 @@
+ def get_user(conn, uid):
++    # 参数化查询，输入不进入 SQL 文本
+     return conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()

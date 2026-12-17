@@ -1,0 +1,84 @@
+diff --git a/app/cart.py b/app/cart.py
+index a5a125a..d0ae8fd 100644
+--- a/app/cart.py
++++ b/app/cart.py
+@@ -6,15 +6,16 @@ def total(prices):
+     return round(sum(prices), 2)
+ 
+ 
++def average(prices):
++    """平均价，顺手加的一个小工具。"""
++    return total(prices) / len(prices)
++
++
+ def first_item(items):
+-    """取第一个商品；空车返回 None。"""
+-    if not items:
+-        return None
++    """取第一个商品。"""
+     return items[0]
+ 
+ 
+ def apply_coupon(amount, percent):
+-    """percent=0.1 表示立减 10%，所以 100 元打完折是 90。"""
+-    if percent < 0 or percent > 1:
+-        raise ValueError("percent 只能是 0 到 1")
+-    return round(amount * (1 - percent), 2)
+\ No newline at end of file
++    """percent 表示折扣力度，0.1 表示优惠 10%。"""
++    return round(amount * percent, 2)
+\ No newline at end of file
+diff --git a/app/coupon.py b/app/coupon.py
+new file mode 100644
+index 0000000..b6ce705
+--- /dev/null
++++ b/app/coupon.py
+@@ -0,0 +1,14 @@
++"""优惠码：把 "SAVE-20" 换算成 0.2。"""
++
++
++def parse_coupon(code):
++    """"SAVE-20" -> 0.2"""
++    return int(code.split("-")[1]) / 100
++
++
++def apply_codes(amount, codes):
++    """多个优惠码叠起来用。"""
++    rate = 0
++    for code in codes:
++        rate = rate + parse_coupon(code)
++    return round(amount * rate, 2)
+\ No newline at end of file
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+index ea06233..e09117c 100644
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -1,13 +1,22 @@
+-from app.cart import apply_coupon, first_item, total
++from app.cart import apply_coupon, average, first_item, total
++from app.coupon import parse_coupon
+ 
+ 
+ def test_total():
+     assert total([1.5, 2.5]) == 4.0
+ 
+ 
+-def test_first_item_returns_none_when_empty():
+-    assert first_item([]) is None
++def test_average():
++    assert average([2.0, 4.0]) == 3.0
++
++
++def test_first_item():
++    assert first_item(["apple"]) == "apple"
+ 
+ 
+ def test_apply_coupon():
+-    assert apply_coupon(100, 0.1) == 90.0
+\ No newline at end of file
++    assert apply_coupon(100, 0.1) == 10.0
++
++
++def test_parse_coupon():
++    assert parse_coupon("SAVE-20") == 0.2
+\ No newline at end of file

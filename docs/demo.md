@@ -1,5 +1,21 @@
 # 演示与截图
 
+## 0. 一键 Demo（Windows PowerShell）
+
+在仓库根目录执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
+```
+
+脚本会：
+
+1. 用 `minimal.diff` 跑一次 `group=D` 的回放评审（仓库自带该 trace，离线可跑）；
+2. 启动 Dashboard（`http://127.0.0.1:8765`）；
+3. 自动打开浏览器（`-NoBrowser` 可关闭）。
+
+演示时第一句话必须是：“这是回放，用来展示运行时机制，不是效果结论。” 否则面试官会误以为这是真实模型效果。
+
 ## 1. 本地 Dashboard
 
 先产生一次真实 run（或回放 run）：
@@ -20,6 +36,18 @@ python -m review_runtime.dashboard serve --root .
 
 面试演示时优先打开 `live_labeled` 或 `real_pr_demo` 的 run；如果没有，就明确说“这是回放，用于展示运行时机制”。
 
+![Dashboard 总览](screenshots/dashboard.png)
+
+![Agent 时间线](screenshots/timeline.png)
+
+![结论与裁决](screenshots/findings.png)
+
+三张截图都来自一次本地回放，用来展示 trace 时间线、预算水位和 Verifier；它们不构成效果结论。
+
+三张图也合成了一个界面轮播（不是实时录屏）：
+
+![Dashboard 界面轮播](screenshots/demo.gif)
+
 ## 2. Docker Compose
 
 ```bash
@@ -38,7 +66,7 @@ docker compose -p review-runtime up --build dashboard mcp
 
 ## 3. 3 分钟录屏脚本
 
-1. 输入一段 diff（`review_runtime/evals/fixtures/security_command_injection.diff`）；
+1. 输入一段 diff（`review_runtime/evals/fixtures/minimal.diff`；如果要展示 prompt injection，用 `security_command_injection.diff` 配真实模型）；
 2. 跑 `--group D`，展示 PLAN/ACT/OBSERVE 与多角色 finding；
 3. 打开 `reports/review.json` 与 `review.md`；
 4. 展示 Verifier 的 confirmed / refuted 与冲突 `needs_human`；
@@ -53,4 +81,16 @@ docker compose -p review-runtime up --build dashboard mcp
 - 写操作确认令牌提示；
 - 评测结果表（真实数据填充后）。
 
-把截图放在 `docs/screenshots/`（不入库）或 README 的外链，避免仓库体积膨胀。
+把截图放在 `docs/screenshots/`；仓库已保留三张回放截图，新增截图前先确认没有密钥、租户名或未公开 PR 内容。
+
+## 5. 面试时的 3 分钟节奏
+
+| 时间 | 动作 | 一句话 |
+|---|---|---|
+| 0:00–0:20 | 打开 Dashboard 总览 | “这是一次回放，用来展示运行时机制，不是效果结论。” |
+| 0:20–1:10 | 切到 Agent 时间线 | “每一步都有角色、token、水位、工具和耗时；终止由代码判定。” |
+| 1:10–1:50 | 切到结论与裁决 | “finding 必须过 Verifier 三问，冲突保留给人工。” |
+| 1:50–2:30 | 展示 `reports/review.md` | “同一份 trace 可以重建这份报告。” |
+| 2:30–3:00 | 展示真实 pilot 报告 | “这是 n=1 的真实运行，只能做定性案例。” |
+
+不要在一开始讲架构图；先让面试官看到可操作的产品，再解释背后的状态机和契约。

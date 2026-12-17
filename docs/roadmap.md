@@ -5,20 +5,26 @@
 - 运行时：状态机、上下文预算、错误恢复、幂等、trace/回放/审计。
 - 多角色：三个审查者 + 独立 Verifier + D/Dprime 消融。
 - 协议：MCP stdio/HTTP-SSE、A2A、SKILLS。
-- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、151+ 测试。
+- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、180 测试。
 - 安全：写操作一次性确认、CI 禁用写、MCP token、日志脱敏、注入/伪造测试。
 - 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、真实/注入数据模板与抓取脚本。
+- 数据：32 条注入缺陷 + 10 条安全负例（`review_runtime/evals/datasets/injected/`）。
+- 报告评分：`scripts/score_report.py`，带 run_id 校验。
+- 真实评测：手动触发的 `eval-live` workflow，结果写入 job summary 与 artifact。
+- 材料：3 个 case study、10 类失败归因、横向对比、生产化/可观测设计。
+- Demo：`scripts/demo.ps1` 一键回放 + Dashboard，三张截图与界面轮播。
+- 回归：角色 prompt 契约测试、Demo 资产测试、真实报告评分测试。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
-| P0 | 30 条注入缺陷 + 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
-| P0 | 五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
-| P0 | 3 个 case study（成功/误报/恢复） | `docs/case-studies/` + trace 链接 |
-| P1 | 真实 run 的 Dashboard 截图/录屏 | README demo 区 |
-| P1 | prompt 版本化 + 回归集 | `prompts/v1` 或 role frontmatter version |
-| P1 | 失败分析 10 例归类 | 对应到代码模块的修复清单 |
+| P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
+| P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
+| P0 | 修复 pilot 暴露的重复冲突/重复验证 | 聚合去重 + 幂等测试 |
+| P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |
+| P1 | 真实 run 的录屏（不是截图轮播） | README demo 区 |
+| P1 | 第二人盲标与标注一致性检查 | 降低作者偏见 |
 | P2 | memory / 团队规则检索 | 有 A/B 数据再上线 |
 | P2 | 动态角色路由 | 用 A/B 证明成本/效果 |
 

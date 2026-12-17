@@ -10,10 +10,11 @@
 
 ## 先看结论（2026-12-17）
 
-- **机制与工程完成度可以作为面试材料**：165 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
-- **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1），**不构成质量结论**。
-- 仓库已提供 `scripts/evaluate.py`：支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。接入 30 条注入缺陷 + 30 条真实 PR 后，用真实数字替换下面的占位表。
+- **机制与工程完成度可以作为面试材料**：180 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
+- **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1）和 playground 上的一次 pilot（n=1），**不构成质量结论**。
+- 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
+- 横向对比、案例、失败分析、生产化与可观测设计已单独成文，见文末文档索引。
 
 > 结果表目前是**模板占位**，不是已完成评测。没有真实数字之前，不会把回放 1.0 放在“结果”位置。
 
@@ -23,7 +24,23 @@
 | A 单角色 | — | — | — | — | — | — |
 | D 多角色 + 独立 Verifier | — | — | — | — | — | — |
 
-评测协议、标注要求和失败分析模板见 [docs/eval.md](docs/eval.md)。
+评测协议、标注要求和失败分析模板见 [docs/eval.md](docs/eval.md)，已观察到的失败案例见 [docs/case-studies/](docs/case-studies/README.md)。
+
+## 3 分钟 Demo
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
+```
+
+脚本会跑一次离线回放评审并启动 Dashboard。第一句话必须说明：**这是回放，用来展示运行时机制，不是效果结论。**
+
+![Dashboard 总览](docs/screenshots/dashboard.png)
+
+| Agent 时间线 | 结论与裁决 |
+|---|---|
+| ![Agent 时间线](docs/screenshots/timeline.png) | ![结论与裁决](docs/screenshots/findings.png) |
+
+更多录屏节奏与截图说明见 [docs/demo.md](docs/demo.md)。
 
 ## 快速开始
 
@@ -103,6 +120,30 @@ python scripts/fetch_prs.py --repo owner/name --limit 30
 
 数据模板：[real.example.yaml](review_runtime/evals/datasets/real.example.yaml)、[injected.example.yaml](review_runtime/evals/datasets/injected.example.yaml)。
 
+### 受控注入数据集
+
+仓库内置 32 条注入缺陷 + 10 条安全负例，位于 [review_runtime/evals/datasets/injected/](review_runtime/evals/datasets/injected/README.md)。每条 diff 由脚本生成，标签行号由生成器计算并由解析器校验，覆盖 bug / security / performance / style：
+
+```bash
+python -m pytest tests/test_injected_dataset.py -q
+python scripts/evaluate.py \
+  --dataset review_runtime/evals/datasets/injected/dataset.yaml \
+  --groups A,B,C,D,Dprime --baseline --repeats 3 \
+  --out reports/eval-injected --trace-dir traces/eval-injected
+```
+
+这是**机制评测**，不是真实 PR 质量结论；它的价值是可控、可复现、能暴露漏检和误报。
+
+### 真实报告评分
+
+`scripts/score_report.py` 直接对已落盘的 report JSON + 人工标签打分，不要求 trace。pilot 数据在 [review_runtime/evals/real_pilot/](review_runtime/evals/real_pilot/README.md)：
+
+```powershell
+python scripts/score_report.py --report review_runtime/evals/real_pilot/report-b.json --dataset review_runtime/evals/real_pilot/dataset.yaml --markdown
+```
+
+脚本默认校验 `report.run_id` 与 `diff + group` 是否一致，防止把旧 diff 的报告当新结果。
+
 样例数据的完整链路（runner + metrics）：
 
 ```bash
@@ -127,7 +168,17 @@ python -m review_runtime.evals.metrics --from-trace traces/
 | D | 12 | 16517 | 1 | 2 | 0 | 1.00 |
 | Dprime | 11 | 16755 | 1 | 1 | 1 | 1.00 |
 
-这是**真实模型在单条合成样例上的单次运行**，不是真实 PR 质量结论，也不能用于证明组间差异。保留它是为了说明多角色、Verifier、预算与恢复链路在真实模型下确实跑通。
+这是**真实模型在单条合成样例上的单次运行**，不是真实 PR 质量结论，也不能用于证明组间差异。保留它是为了说明多角色、Verifier、预算与恢复链路在真实模型下确实跑通。对应的负结果分析见 [案例 01](docs/case-studies/01-five-group-easy-case.md)。
+
+### 真实 pilot（n=1，playground）
+
+playground 上的一次真实 B 组运行，7 条 finding 与人工标签全部命中。但标签是作者对照报告整理的，**不是盲标**，所以只能说明报告与标签自洽，不能当独立 recall：
+
+| report | findings | labels | precision | recall | line accuracy | stop |
+|---|---:|---:|---:|---:|---:|---|
+| playground B | 7 | 7 | 100% | 100% | 100% | completed |
+
+评分命令与限制见 [real_pilot/README.md](review_runtime/evals/real_pilot/README.md)，分析见 [案例 02](docs/case-studies/02-live-pilot.md)。
 
 ### 多角色链路修复过的真实缺陷
 
@@ -197,6 +248,12 @@ A 的 `off` 只表示不执行主动摘要与裁剪；token 硬上限和 overflo
 
 这样设计是为了让 trace、预算、权限、回放和聚合可验证。A/B/C/D/Dprime 的差异用来量化这些决策点是否真的带来增益，而不是为了“更像 Agent”增加自主性。
 
+## 为什么不用 LangGraph / CrewAI / AutoGen
+
+一句话：框架解决“怎么编排”，这个项目解决“评审策略怎么被审计”。确定性聚合、Verifier 独立性、预算水位、写操作门禁、trace/replay 契约，换框架后仍要自己写；LLM、HTTP、MCP/A2A 这些通用层则直接复用现成库。
+
+完整能力矩阵、代码量对比、公平对比协议和面试问答见 [docs/comparison.md](docs/comparison.md)。最小 one-shot 下界在 [benchmarks/naive_review.py](benchmarks/naive_review.py)（87 行）。当前没有同数据集框架实跑数字，文档里已明确标注这一点。
+
 ## 设计取舍
 
 - **JSONL 优先于 SQLite**：事件与检查点可审计、可重建；SQLite 只加速索引和内容寻址存储。
@@ -240,15 +297,20 @@ python -m review_runtime.mcp_server --transport sse --role orchestrator \
 
 ### GitHub Action
 
-`.github/workflows/ci.yml` 五个 job：pytest 3.11/3.12 矩阵、ruff + mypy + 覆盖率、Docker 沙箱 smoke + GHCR 发布、CLI/五组/新评测入口回放 smoke、上传 reports 工件。`.github/workflows/review.yml` 在 PR 上自动评审并发布 major 及以上评论，未配置 `LLM_API_KEY` 时跳过，且始终设置 `REVIEW_DISABLE_WRITES=1`。
+`.github/workflows/ci.yml` 四个 job：pytest 3.11/3.12 矩阵、ruff + mypy + 覆盖率、Docker 沙箱 smoke + GHCR 发布、CLI/五组/新评测入口回放 smoke、上传 reports 工件。`.github/workflows/review.yml` 在 PR 上自动评审并发布 major 及以上评论，未配置 `LLM_API_KEY` 时跳过，且始终设置 `REVIEW_DISABLE_WRITES=1`。`.github/workflows/eval-live.yml` 只在手动触发时调用真实模型，必须配置 `LLM_API_KEY` secret，运行结果作为 artifact 与 job summary 保留。
 
 ## 文档与仓库结构
 
 - [docs/design.md](docs/design.md)：为什么自研 runtime、状态机、预算、角色隔离、失败分类、生产化缺口
+- [docs/comparison.md](docs/comparison.md)：与 LangGraph / CrewAI / AutoGen 的能力对比、公平对比协议与面试问答
 - [docs/eval.md](docs/eval.md)：真实数据集、标注、统计、结果表与 case study 模板
+- [docs/case-studies/](docs/case-studies/README.md)：负结果、真实 pilot、报告错配与预算终止
+- [docs/failure-analysis.md](docs/failure-analysis.md)：10 类失败归因与回归模板
+- [docs/production.md](docs/production.md)：并发、持久化、多租户、鉴权、成本与迁移顺序
+- [docs/observability.md](docs/observability.md)：trace、指标、SLO、告警、脱敏
 - [docs/security.md](docs/security.md)：威胁模型、prompt injection、权限、沙箱、密钥与日志
 - [docs/roadmap.md](docs/roadmap.md)：下一步与暂不做的事
-- [docs/demo.md](docs/demo.md)：本地 Dashboard、Docker Compose 与录屏脚本
+- [docs/demo.md](docs/demo.md)：一键 Demo、本地 Dashboard、Docker Compose 与录屏脚本
 - [docs/user-guide.md](docs/user-guide.md)：新手使用说明
 - [docs/github-integration.md](docs/github-integration.md)：PR 自动评审接入
 - [docs/devlog.md](docs/devlog.md)：开发日志（历史阶段记录）
@@ -267,9 +329,10 @@ review_runtime/
 
 ## 限制
 
-- 真实 PR 样本量与人工标注仍是最大限制；当前只报告协议与置信区间，不宣称统计显著。
+- 真实 PR 样本量与人工标注仍是最大限制；当前只有 n=1 pilot 和 42 条受控注入数据，不宣称统计显著。
 - 多角色是受控工作流，不是完全自主 agent；模型决策点集中在工具选择、finding 内容、自查和 Verifier 三问。
-- 成本、延迟与并发尚未做生产级优化；Dashboard、审计与沙箱是单机形态。
+- 与 LangGraph / CrewAI / AutoGen 只有能力矩阵，没有同数据集实跑数字；不能用它宣称“比框架好”。
+- 成本、延迟与并发尚未做生产级优化；Dashboard、审计与沙箱是单机形态。生产化设计见 [docs/production.md](docs/production.md)，但尚未实现。
 - prompt injection 测试覆盖已知攻击面，不构成完备安全证明。
 
 ## License

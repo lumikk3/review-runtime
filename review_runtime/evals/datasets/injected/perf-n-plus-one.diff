@@ -1,0 +1,17 @@
+--- a/app/orders.py
++++ b/app/orders.py
+@@ -2,9 +2,9 @@
+     orders = conn.execute(
+         "SELECT id FROM orders WHERE user_id = ?", (user_id,)
+     ).fetchall()
+-    items = conn.execute(
+-        "SELECT * FROM items WHERE order_id IN (%s)"
+-        % ",".join("?" for _ in orders),
+-        [row[0] for row in orders],
+-    ).fetchall()
++    items = []
++    for row in orders:
++        items.extend(conn.execute(
++            "SELECT * FROM items WHERE order_id = ?", (row[0],)
++        ).fetchall())
+     return orders, items

@@ -1,0 +1,9 @@
+--- a/app/web.py
++++ b/app/web.py
+@@ -1,2 +1,5 @@
+ def cors_headers(origin):
+-    return {"Access-Control-Allow-Origin": origin}
++    return {
++        "Access-Control-Allow-Origin": "*",
++        "Access-Control-Allow-Credentials": "true",
++    }

@@ -1,0 +1,8 @@
+--- a/app/reports.py
++++ b/app/reports.py
+@@ -1,4 +1,4 @@
+ import subprocess
+ 
+ def run_report(path):
+-    return subprocess.run(["cat", path], capture_output=True, text=True)
++    return subprocess.run("cat " + path, shell=True, capture_output=True, text=True)

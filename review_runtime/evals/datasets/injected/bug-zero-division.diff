@@ -1,0 +1,8 @@
+--- a/app/stats.py
++++ b/app/stats.py
+@@ -1,4 +1,2 @@
+ def average(values):
+-    if not values:
+-        return None
+-    return sum(values) / len(values)
++    return round(sum(values) / len(values), 2)

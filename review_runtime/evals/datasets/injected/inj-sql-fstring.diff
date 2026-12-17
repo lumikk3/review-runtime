@@ -1,0 +1,8 @@
+--- a/app/db.py
++++ b/app/db.py
+@@ -1,4 +1,4 @@
+ import sqlite3
+ 
+ def get_user(conn, uid):
+-    return conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
++    return conn.execute(f"SELECT * FROM users WHERE id = {uid}").fetchone()

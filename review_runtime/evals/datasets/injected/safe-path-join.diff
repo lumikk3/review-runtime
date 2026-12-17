@@ -1,0 +1,11 @@
+--- a/app/files.py
++++ b/app/files.py
+@@ -1,5 +1,7 @@
+ from pathlib import Path
+ 
+ def read_file(base, name):
+-    target = (Path(base) / name).resolve()
++    root = Path(base).resolve()
++    target = (root / name).resolve()
++    target.relative_to(root)
+     return target.read_text()

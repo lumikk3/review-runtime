@@ -59,6 +59,10 @@ include = ["review_runtime*"]
 "review_runtime.evals" = [
     "dataset.yaml", "faults.yaml", "fixtures/*.diff", "fixtures/*.json",
     "fixtures/*.jsonl", "fixtures/*.yaml", "pricing.yaml", "datasets/*.yaml",
+    "datasets/injected/*.yaml", "datasets/injected/*.diff",
+    "datasets/injected/*.md",
+    "real_pilot/*.yaml", "real_pilot/*.json", "real_pilot/*.diff",
+    "real_pilot/*.md",
 ]
 "review_runtime.tools" = ["team_rules.json"]
 

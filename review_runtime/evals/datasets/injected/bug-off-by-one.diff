@@ -1,0 +1,6 @@
+--- a/app/items.py
++++ b/app/items.py
+@@ -1,2 +1,2 @@
+ def last_n(values, n):
+-    return values[-n:]
++    return values[-n - 1:]

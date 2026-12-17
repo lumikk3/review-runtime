@@ -1,0 +1,8 @@
+--- a/app/settings.py
++++ b/app/settings.py
+@@ -1,4 +1,4 @@
+-DEBUG = False
++DEBUG = True
+ 
+ def create_app():
+     return {"debug": DEBUG}

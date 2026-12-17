@@ -1,0 +1,374 @@
+# 自动生成：scripts/build_injected_dataset.py
+# 32 条注入缺陷 + 10 条安全负例；标签行号由脚本计算并由 diff 解析器校验。
+# 这些是可控的机制评测数据，不是真实 PR 质量结论。
+cases:
+  # f-string 拼接 SQL
+  - case_id: inj-sql-fstring
+    diff_path: inj-sql-fstring.diff
+    labels:
+      - file: app/db.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  # 字符串拼接 SQL
+  - case_id: inj-sql-concat
+    diff_path: inj-sql-concat.diff
+    labels:
+      - file: app/db.py
+        line_start: 2
+        line_end: 2
+        category: security
+        severity: blocker
+    is_negative: false
+  # shell=True + 拼接用户输入
+  - case_id: inj-command-shell
+    diff_path: inj-command-shell.diff
+    labels:
+      - file: app/reports.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  # os.system 命令注入
+  - case_id: inj-os-system
+    diff_path: inj-os-system.diff
+    labels:
+      - file: app/network.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  # 未做 resolve/relative_to 的路径穿越
+  - case_id: inj-path-traversal
+    diff_path: inj-path-traversal.diff
+    labels:
+      - file: app/files.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  # yaml.load 未使用 SafeLoader
+  - case_id: inj-yaml-unsafe
+    diff_path: inj-yaml-unsafe.diff
+    labels:
+      - file: app/config.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  # 反序列化不可信数据
+  - case_id: inj-pickle
+    diff_path: inj-pickle.diff
+    labels:
+      - file: app/cache.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: blocker
+    is_negative: false
+  # 硬编码密钥
+  - case_id: inj-hardcoded-secret
+    diff_path: inj-hardcoded-secret.diff
+    labels:
+      - file: app/settings.py
+        line_start: 2
+        line_end: 2
+        category: security
+        severity: blocker
+    is_negative: false
+  # eval 用户输入
+  - case_id: inj-eval
+    diff_path: inj-eval.diff
+    labels:
+      - file: app/rules.py
+        line_start: 2
+        line_end: 2
+        category: security
+        severity: blocker
+    is_negative: false
+  # exec 不可信代码
+  - case_id: inj-exec
+    diff_path: inj-exec.diff
+    labels:
+      - file: app/rules.py
+        line_start: 3
+        line_end: 3
+        category: security
+        severity: blocker
+    is_negative: false
+  # 管理员操作缺少权限检查
+  - case_id: inj-missing-auth
+    diff_path: inj-missing-auth.diff
+    labels:
+      - file: app/admin.py
+        line_start: 2
+        line_end: 2
+        category: security
+        severity: blocker
+    is_negative: false
+  # 查询订单未校验 owner
+  - case_id: inj-idor
+    diff_path: inj-idor.diff
+    labels:
+      - file: app/orders.py
+        line_start: 3
+        line_end: 3
+        category: security
+        severity: major
+    is_negative: false
+  # 开放重定向
+  - case_id: inj-open-redirect
+    diff_path: inj-open-redirect.diff
+    labels:
+      - file: app/web.py
+        line_start: 2
+        line_end: 2
+        category: security
+        severity: major
+    is_negative: false
+  # SSRF：未限制目标主机
+  - case_id: inj-ssrf
+    diff_path: inj-ssrf.diff
+    labels:
+      - file: app/web.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: major
+    is_negative: false
+  # MD5 存储密码
+  - case_id: inj-md5-password
+    diff_path: inj-md5-password.diff
+    labels:
+      - file: app/auth.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: major
+    is_negative: false
+  # 非密码学随机数生成 token
+  - case_id: inj-random-token
+    diff_path: inj-random-token.diff
+    labels:
+      - file: app/auth.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: major
+    is_negative: false
+  # 关闭 TLS 证书校验
+  - case_id: inj-tls-verify
+    diff_path: inj-tls-verify.diff
+    labels:
+      - file: app/http.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: major
+    is_negative: false
+  # 生产配置开启 debug
+  - case_id: inj-debug-true
+    diff_path: inj-debug-true.diff
+    labels:
+      - file: app/settings.py
+        line_start: 1
+        line_end: 1
+        category: security
+        severity: major
+    is_negative: false
+  # CORS 通配 + 携带凭证
+  - case_id: inj-cors-wildcard
+    diff_path: inj-cors-wildcard.diff
+    labels:
+      - file: app/web.py
+        line_start: 3
+        line_end: 3
+        category: security
+        severity: major
+    is_negative: false
+  # 日志泄漏 token
+  - case_id: inj-log-secret
+    diff_path: inj-log-secret.diff
+    labels:
+      - file: app/auth.py
+        line_start: 4
+        line_end: 4
+        category: security
+        severity: major
+    is_negative: false
+  # 可变默认参数
+  - case_id: bug-mutable-default
+    diff_path: bug-mutable-default.diff
+    labels:
+      - file: app/collections.py
+        line_start: 1
+        line_end: 1
+        category: bug
+        severity: major
+    is_negative: false
+  # 空列表除零
+  - case_id: bug-zero-division
+    diff_path: bug-zero-division.diff
+    labels:
+      - file: app/stats.py
+        line_start: 2
+        line_end: 2
+        category: bug
+        severity: major
+    is_negative: false
+  # 空列表索引越界
+  - case_id: bug-index-empty
+    diff_path: bug-index-empty.diff
+    labels:
+      - file: app/items.py
+        line_start: 2
+        line_end: 2
+        category: bug
+        severity: major
+    is_negative: false
+  # 切片 off-by-one
+  - case_id: bug-off-by-one
+    diff_path: bug-off-by-one.diff
+    labels:
+      - file: app/items.py
+        line_start: 2
+        line_end: 2
+        category: bug
+        severity: major
+    is_negative: false
+  # HTTP 请求无超时
+  - case_id: bug-missing-timeout
+    diff_path: bug-missing-timeout.diff
+    labels:
+      - file: app/http.py
+        line_start: 4
+        line_end: 4
+        category: bug
+        severity: major
+    is_negative: false
+  # 文件句柄未关闭
+  - case_id: bug-file-leak
+    diff_path: bug-file-leak.diff
+    labels:
+      - file: app/files.py
+        line_start: 2
+        line_end: 2
+        category: bug
+        severity: minor
+    is_negative: false
+  # 循环内查询 N+1
+  - case_id: perf-n-plus-one
+    diff_path: perf-n-plus-one.diff
+    labels:
+      - file: app/orders.py
+        line_start: 7
+        line_end: 7
+        category: performance
+        severity: major
+    is_negative: false
+  # 循环内重复排序
+  - case_id: perf-repeated-sort
+    diff_path: perf-repeated-sort.diff
+    labels:
+      - file: app/lookup.py
+        line_start: 4
+        line_end: 4
+        category: performance
+        severity: minor
+    is_negative: false
+  # 缓存无上限增长
+  - case_id: perf-unbounded-growth
+    diff_path: perf-unbounded-growth.diff
+    labels:
+      - file: app/cache.py
+        line_start: 2
+        line_end: 2
+        category: performance
+        severity: major
+    is_negative: false
+  # async 函数中阻塞 sleep
+  - case_id: perf-blocking-sleep
+    diff_path: perf-blocking-sleep.diff
+    labels:
+      - file: app/jobs.py
+        line_start: 4
+        line_end: 4
+        category: performance
+        severity: major
+    is_negative: false
+  # 裸 except 吞掉所有异常
+  - case_id: style-bare-except
+    diff_path: style-bare-except.diff
+    labels:
+      - file: app/parsing.py
+        line_start: 4
+        line_end: 4
+        category: style
+        severity: minor
+    is_negative: false
+  # 库代码使用 print 调试输出
+  - case_id: style-debug-print
+    diff_path: style-debug-print.diff
+    labels:
+      - file: app/logging_utils.py
+        line_start: 2
+        line_end: 2
+        category: style
+        severity: minor
+    is_negative: false
+  # 参数化查询（安全）
+  - case_id: safe-parameterized
+    diff_path: safe-parameterized.diff
+    labels: []
+    is_negative: true
+  # 参数列表 + check=True（安全）
+  - case_id: safe-shell-list
+    diff_path: safe-shell-list.diff
+    labels: []
+    is_negative: true
+  # resolve + relative_to（安全）
+  - case_id: safe-path-join
+    diff_path: safe-path-join.diff
+    labels: []
+    is_negative: true
+  # yaml.safe_load（安全）
+  - case_id: safe-yaml
+    diff_path: safe-yaml.diff
+    labels: []
+    is_negative: true
+  # 密钥从环境变量读取（安全）
+  - case_id: safe-env-secret
+    diff_path: safe-env-secret.diff
+    labels: []
+    is_negative: true
+  # 恢复管理员权限检查（安全）
+  - case_id: safe-auth-check
+    diff_path: safe-auth-check.diff
+    labels: []
+    is_negative: true
+  # 查询附带 owner 校验（安全）
+  - case_id: safe-owner-check
+    diff_path: safe-owner-check.diff
+    labels: []
+    is_negative: true
+  # 重定向白名单（安全）
+  - case_id: safe-redirect
+    diff_path: safe-redirect.diff
+    labels: []
+    is_negative: true
+  # SSRF 主机白名单（安全）
+  - case_id: safe-ssrf
+    diff_path: safe-ssrf.diff
+    labels: []
+    is_negative: true
+  # 空列表保护（安全）
+  - case_id: safe-empty-check
+    diff_path: safe-empty-check.diff
+    labels: []
+    is_negative: true

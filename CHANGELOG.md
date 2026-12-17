@@ -15,6 +15,14 @@
 - GitHub Action CI 中的评测入口 smoke。
 - `docs/design.md`、`docs/security.md`、`docs/roadmap.md`、`docs/devlog.md`、`README.en.md`。
 - MIT LICENSE、包元数据、console entry points。
+- 32 条注入缺陷 + 10 条安全负例数据集，生成脚本与标签行号校验测试。
+- `scripts/score_report.py`：对报告 JSON + 人工标签直接评分，校验 run_id 与 diff/group 的配对。
+- `review_runtime/evals/real_pilot/`：playground 真实 B 组报告、diff、人工标签与限制说明。
+- `.github/workflows/eval-live.yml`：手动触发的真实模型评测，缺少 key 时拒绝运行。
+- `docs/comparison.md`、`benchmarks/naive_review.py`：框架能力对比与 87 行 one-shot 下界。
+- `docs/case-studies/`（3 例）、`docs/failure-analysis.md`（10 类）、`docs/production.md`、`docs/observability.md`。
+- `scripts/demo.ps1` 一键回放 Demo、Dashboard `?run=&tab=&view=` 深链、3 张截图与界面轮播。
+- 角色 prompt 契约测试、Demo 资产测试。
 
 ### Changed
 

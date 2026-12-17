@@ -1,0 +1,90 @@
+name: eval-live
+
+# 只在手动触发时调用真实模型；不会因为 push / PR 自动产生费用。
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: 已人工标注的数据集 YAML
+        required: true
+        default: review_runtime/evals/real_pilot/dataset.yaml
+      groups:
+        description: 实验组，逗号分隔
+        required: true
+        default: B,D
+      repeats:
+        description: 每个 case/组重复次数（用于置信区间）
+        required: true
+        default: "1"
+      limit:
+        description: 只跑前 N 个 case；留空表示全部
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-live
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    name: live evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Refuse to run without API key
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "::error::仓库没有配置 LLM_API_KEY secret；真实评测不能使用回放数据冒充。"
+            exit 1
+          fi
+      - name: Run live evaluation
+        env:
+          DATASET: ${{ inputs.dataset }}
+          GROUPS: ${{ inputs.groups }}
+          REPEATS: ${{ inputs.repeats }}
+          LIMIT: ${{ inputs.limit }}
+          OUT: ${{ runner.temp }}/eval-live
+          TRACES: ${{ runner.temp }}/eval-live-traces
+        run: |
+          args=(--dataset "$DATASET" --groups "$GROUPS" --repeats "$REPEATS" \
+            --out "$OUT" --trace-dir "$TRACES" --baseline)
+          if [ -n "$LIMIT" ]; then
+            args+=(--limit "$LIMIT")
+          fi
+          python scripts/evaluate.py "${args[@]}"
+      - name: Publish job summary
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/eval-live
+        run: |
+          if [ -f "$OUT/evaluation.md" ]; then
+            cat "$OUT/evaluation.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "没有生成 evaluation.md；请检查上面的运行日志。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload evaluation result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-live
+          path: |
+            ${{ runner.temp }}/eval-live/
+            ${{ runner.temp }}/eval-live-traces/
+          if-no-files-found: warn

@@ -1,0 +1,8 @@
+--- a/app/rules.py
++++ b/app/rules.py
+@@ -1,4 +1,2 @@
+-import ast
+-
+ def parse_expression(text):
+-    return ast.literal_eval(text)
++    return eval(text)

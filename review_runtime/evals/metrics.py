@@ -200,14 +200,11 @@ def _matches(finding: dict, label: dict) -> bool:
     return _iou(finding, label) > 0.50
 
 
-def compute_metrics(
-    events: list[TraceEvent],
+def _score_findings(
+    findings: list[dict],
     labels: list[dict],
     is_negative: bool | None = None,
-    pricing: Pricing | None = None,
 ) -> dict[str, float | int | None]:
-    findings = _snapshot_values(events, "findings")
-    verdicts = _snapshot_values(events, "verdicts")
     label_count = len(labels)
     matched_labels = {
         index for index, label in enumerate(labels)
@@ -229,6 +226,61 @@ def compute_metrics(
         )
         for finding in findings
     )
+
+    if is_negative is None:
+        negative_accuracy = None
+    elif is_negative:
+        negative_accuracy = 1.0 if finding_count == 0 else 0.0
+    else:
+        negative_accuracy = None
+
+    return {
+        # 负例没有真实问题标签，recall 不适用；负例表现由 negative_case_accuracy 表达。
+        "recall": (
+            matched_label_count / label_count if label_count else None
+        ),
+        "precision": (
+            valid_finding_count / finding_count if finding_count else None
+        ),
+        "false_positive_rate": (
+            false_positive_count / finding_count if finding_count else 0.0
+        ),
+        "negative_case_accuracy": negative_accuracy,
+        # 没有输出 finding 时，行号/类别合格率同样不适用，不能记成 0%。
+        "line_accuracy": (
+            line_accurate_count / finding_count if finding_count else None
+        ),
+        "label_count": label_count,
+        "matched_label_count": matched_label_count,
+        "finding_count": finding_count,
+        "valid_finding_count": valid_finding_count,
+        "line_accurate_count": line_accurate_count,
+        "false_positive_count": false_positive_count,
+    }
+
+
+def score_findings(
+    findings: list[dict | Finding],
+    labels: list[dict],
+    is_negative: bool | None = None,
+) -> dict[str, float | int | None]:
+    """只按最终 findings 与人工标签打分，不要求 trace。
+
+    用于给已经落盘的 report JSON 补算 precision/recall；报告应已做过去重和
+    Verifier 过滤，不能拿原始 board 充当最终结果。
+    """
+    return _score_findings([_dict(finding) for finding in findings], labels, is_negative)
+
+
+def compute_metrics(
+    events: list[TraceEvent],
+    labels: list[dict],
+    is_negative: bool | None = None,
+    pricing: Pricing | None = None,
+) -> dict[str, float | int | None]:
+    findings = _snapshot_values(events, "findings")
+    verdicts = _snapshot_values(events, "verdicts")
+    core = _score_findings(findings, labels, is_negative)
     hallucinated = {
         verdict["finding_id"] for verdict in verdicts
         if verdict.get("code_exists") is False
@@ -254,13 +306,6 @@ def compute_metrics(
         if reason is not None:
             stop_reasons[event.run_id] = reason
 
-    if is_negative is None:
-        negative_accuracy = None
-    elif is_negative:
-        negative_accuracy = 1.0 if finding_count == 0 else 0.0
-    else:
-        negative_accuracy = None
-
     cost = (
         pricing.cost(input_tokens, output_tokens)
         if pricing is not None
@@ -270,21 +315,11 @@ def compute_metrics(
         )
     )
     return {
-        # 负例没有真实问题标签，recall 不适用；负例表现由 negative_case_accuracy 表达。
-        "recall": (
-            matched_label_count / label_count if label_count else None
-        ),
-        "precision": (
-            valid_finding_count / finding_count if finding_count else None
-        ),
-        "false_positive_rate": (
-            false_positive_count / finding_count if finding_count else 0.0
-        ),
-        "negative_case_accuracy": negative_accuracy,
-        # 没有输出 finding 时，行号/类别合格率同样不适用，不能记成 0%。
-        "line_accuracy": (
-            line_accurate_count / finding_count if finding_count else None
-        ),
+        "recall": core["recall"],
+        "precision": core["precision"],
+        "false_positive_rate": core["false_positive_rate"],
+        "negative_case_accuracy": core["negative_case_accuracy"],
+        "line_accuracy": core["line_accuracy"],
         "hallucinated_findings": (
             float(len(hallucinated)) if has_verification else None
         ),
@@ -296,12 +331,12 @@ def compute_metrics(
             reason in {"stuck", "budget_exceeded"}
             for reason in stop_reasons.values()
         )),
-        "label_count": label_count,
-        "matched_label_count": matched_label_count,
-        "finding_count": finding_count,
-        "valid_finding_count": valid_finding_count,
-        "line_accurate_count": line_accurate_count,
-        "false_positive_count": false_positive_count,
+        "label_count": core["label_count"],
+        "matched_label_count": core["matched_label_count"],
+        "finding_count": core["finding_count"],
+        "valid_finding_count": core["valid_finding_count"],
+        "line_accurate_count": core["line_accurate_count"],
+        "false_positive_count": core["false_positive_count"],
     }
 
 

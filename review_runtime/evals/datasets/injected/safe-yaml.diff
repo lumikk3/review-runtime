@@ -1,0 +1,8 @@
+--- a/app/config.py
++++ b/app/config.py
+@@ -1,4 +1,4 @@
+ import yaml
+ 
+ def load_config(text):
+-    return yaml.load(text)
++    return yaml.safe_load(text)

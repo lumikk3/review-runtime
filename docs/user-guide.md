@@ -81,7 +81,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-最后一行显示 `111 passed` 之类即表示环境正常。这一步不需要 API Key，也不需要 Docker。
+最后一行显示 `180 passed` 之类即表示环境正常。这一步不需要 API Key，也不需要 Docker。
 
 ---
 
@@ -90,7 +90,7 @@ python -m pytest -q
 在项目根目录执行：
 
 ```bash
-python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
+python -m review_runtime.cli review --diff review_runtime/evals/fixtures/minimal.diff --group A
 ```
 
 参数解释：
@@ -327,7 +327,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 
 # 单次评审（无 Key，内置样例）
-python -m review_runtime.cli review --diff evals/fixtures/minimal.diff --group A
+python -m review_runtime.cli review --diff review_runtime/evals/fixtures/minimal.diff --group A
 
 # 单次评审（真实模型）
 python -m review_runtime.cli review --diff my.diff --group B

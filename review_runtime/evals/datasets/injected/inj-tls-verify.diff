@@ -1,0 +1,8 @@
+--- a/app/http.py
++++ b/app/http.py
+@@ -1,4 +1,4 @@
+ import requests
+ 
+ def get_status(url):
+-    return requests.get(url, timeout=5, verify=True)
++    return requests.get(url, timeout=5, verify=False)

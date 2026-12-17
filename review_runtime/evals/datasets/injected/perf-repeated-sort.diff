@@ -1,0 +1,9 @@
+--- a/app/lookup.py
++++ b/app/lookup.py
+@@ -1,2 +1,5 @@
+ def sorted_names(names):
+-    return sorted(set(names))
++    result = []
++    for name in names:
++        result = sorted(names)
++    return result

@@ -1,0 +1,8 @@
+--- a/app/collections.py
++++ b/app/collections.py
+@@ -1,4 +1,3 @@
+-def append_item(item, bucket=None):
+-    bucket = [] if bucket is None else bucket
++def append_item(item, bucket=[]):
+     bucket.append(item)
+     return bucket

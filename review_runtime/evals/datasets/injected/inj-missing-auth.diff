@@ -1,0 +1,8 @@
+--- a/app/admin.py
++++ b/app/admin.py
+@@ -1,4 +1,2 @@
+ def admin_action(user, action):
+-    if not user.is_admin:
+-        raise PermissionError("admin only")
+-    return action()
++    return action()  # 未校验管理员权限

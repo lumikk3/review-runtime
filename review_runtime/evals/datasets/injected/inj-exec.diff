@@ -1,0 +1,9 @@
+--- a/app/rules.py
++++ b/app/rules.py
+@@ -1,2 +1,4 @@
+-def run_rule(fn, value):
+-    return fn(value)
++def run_rule(source, value):
++    scope = {}
++    exec(source, scope)
++    return scope["run"](value)

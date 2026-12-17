@@ -1,0 +1,8 @@
+--- a/app/web.py
++++ b/app/web.py
+@@ -1,4 +1,2 @@
+-ALLOWED = {"/home", "/orders"}
+-
+ def redirect_target(next_url):
+-    return next_url if next_url in ALLOWED else "/home"
++    return next_url

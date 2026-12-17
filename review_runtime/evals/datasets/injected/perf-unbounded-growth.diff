@@ -1,0 +1,9 @@
+--- a/app/cache.py
++++ b/app/cache.py
+@@ -1,4 +1,3 @@
+-def remember(store, value, limit=100):
+-    store.append(value)
+-    del store[:-limit]
++def remember(store, value):
++    store.extend([value])
+     return store

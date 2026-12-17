@@ -1,0 +1,9 @@
+--- a/app/network.py
++++ b/app/network.py
+@@ -1,4 +1,4 @@
+-import subprocess
++import os
+ 
+ def ping(host):
+-    return subprocess.run(["ping", "-c", "1", host], capture_output=True)
++    return os.system("ping -c 1 " + host)

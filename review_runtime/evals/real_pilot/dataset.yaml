@@ -1,0 +1,43 @@
+# 真实 pilot：playground 的 app/cart.py + app/coupon.py 改动。
+# 标签由项目作者人工从 diff 推导，不是独立第三方标注；
+# n=1，只用于验证“报告可被评分”和做定性案例，不能当统计结论。
+cases:
+  - case_id: playground-cart-coupon
+    diff_path: pr.diff
+    labels:
+      - file: app/cart.py
+        line_start: 9
+        line_end: 11
+        category: bug
+        severity: major
+      - file: app/cart.py
+        line_start: 14
+        line_end: 16
+        category: bug
+        severity: major
+      - file: app/cart.py
+        line_start: 19
+        line_end: 21
+        category: bug
+        severity: major
+      - file: app/coupon.py
+        line_start: 5
+        line_end: 6
+        category: bug
+        severity: major
+      - file: app/coupon.py
+        line_start: 10
+        line_end: 14
+        category: bug
+        severity: major
+      - file: tests/test_cart.py
+        line_start: 13
+        line_end: 18
+        category: bug
+        severity: minor
+      - file: app/coupon.py
+        line_start: 14
+        line_end: 14
+        category: style
+        severity: nit
+    is_negative: false

@@ -1,0 +1,9 @@
+--- a/app/auth.py
++++ b/app/auth.py
+@@ -1,4 +1,4 @@
+-import secrets
++import random
+ 
+ def new_token():
+-    return secrets.token_urlsafe(32)
++    return str(random.random())

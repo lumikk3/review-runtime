@@ -202,6 +202,7 @@ function barRow(name, value, max, formatter, warn) {
 async function init() {
   if (window.REVIEW_BUNDLE) {
     BUNDLE = window.REVIEW_BUNDLE;
+    applyLocationState();
     render();
     return;
   }
@@ -210,6 +211,7 @@ async function init() {
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     BUNDLE = await resp.json();
     document.getElementById("refresh-btn").hidden = false;
+    applyLocationState();
     render();
   } catch (err) {
     const main = document.getElementById("main");
@@ -222,6 +224,21 @@ async function init() {
     box.appendChild(h("p", "错误：" + err.message));
     main.appendChild(box);
   }
+}
+
+function applyLocationState() {
+  // 支持 ?run=<id>&tab=<tab>&view=<global>，方便分享与截图时直接定位。
+  const params = new URLSearchParams(window.location.search);
+  const run = params.get("run");
+  if (run && (BUNDLE.runs || []).some(item => item.id === run)) {
+    selectedRunId = run;
+  }
+  const view = params.get("view");
+  if (["experiments", "protocols", "faults", "audit"].includes(view)) {
+    globalView = view;
+  }
+  const tab = params.get("tab");
+  if (tab) runTab = tab;
 }
 
 document.getElementById("refresh-btn").addEventListener("click", async () => {
@@ -313,6 +330,10 @@ function renderRunList() {
       selectedRunId = run.id;
       globalView = null;
       runTab = "overview";
+      const url = new URL(window.location.href);
+      url.searchParams.set("run", run.id);
+      url.searchParams.delete("view");
+      window.history.replaceState({}, "", url);
       document.querySelectorAll(".nav-btn").forEach(n => n.classList.remove("active"));
       renderRunList();
       renderMain();

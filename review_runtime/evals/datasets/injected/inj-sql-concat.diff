@@ -1,0 +1,8 @@
+--- a/app/db.py
++++ b/app/db.py
+@@ -1,3 +1,3 @@
+ def search(conn, name):
+-    query = "SELECT * FROM users WHERE name = ?"
+-    return conn.execute(query, (name,)).fetchall()
++    query = "SELECT * FROM users WHERE name = '" + name + "'"
++    return conn.execute(query).fetchall()

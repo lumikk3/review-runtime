@@ -1,0 +1,10 @@
+--- a/app/parsing.py
++++ b/app/parsing.py
+@@ -1,5 +1,5 @@
+ def parse_int(text):
+     try:
+         return int(text)
+-    except ValueError as exc:
+-        raise RuntimeError("invalid integer") from exc
++    except:
++        return 0
