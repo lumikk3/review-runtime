@@ -1,12 +1,13 @@
 # 案例研究索引
 
-这三个案例都来自仓库里可核对的数据，不是事后编的故事：
+这四个案例都来自仓库里可核对的数据，不是事后编的故事：
 
 | 案例 | 类型 | 数据来源 | 结论 |
 |---|---|---|---|
 | [01 五组在简单样例上的负结果](01-five-group-easy-case.md) | 失败/负结果 | `reports/real_five_group_comparison.md`（本地，未入库） | 简单 diff 上多角色没有带来召回增益，只增加成本 |
 | [02 真实 pilot 的 9 条 finding](02-live-pilot.md) | 成功与失败各一次 | `review_runtime/evals/real_pilot/` | 第一次 blocked，第二次 9 条 finding、5/7 命中；标签粒度影响分数 |
 | [03 报告错配与预算终止](03-stale-report-and-budget.md) | 失败/防护 | playground 的 D 组报告 | run_id 校验拦住旧 diff 报告；预算终止需单独归因 |
+| [04 真实 PR 负例评测](04-real-pr-negative-eval.md) | 失败/工程结论 | `reports/datasets/flask-12/`、`reports/datasets/pytest-reviewed/`（本地，未入库） | 解析截断与 D 组预算耗尽先暴露；未完成运行不能当误报率 |
 
 每个案例按同一结构写：
 

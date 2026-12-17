@@ -18,12 +18,15 @@
 - 溯源：报告 `metadata`（model/prompt/git/diff/mode）；pilot 增加 `provenance.json` 与重生成脚本。
 - 真实 pilot：第二次 live 运行 9 条 finding、5/7 命中；第一次 blocked 已保留为失败样本。
 - 数据工具：PR 过滤抓取、HTML 回退、标签审计、标注协议与候选工作表；`--reviewed` 可按仓库抓人工行内 review 评论并导出线索。
-- 候选数据：`reports/datasets/flask-12/` 已抓 8 条；经查均无行内 review，只适合做负例，不能支撑召回率。
+- 候选数据：`reports/datasets/flask-12/` 8 条与 `reports/datasets/pytest-reviewed/` 3 条经人工确认为负例；审计通过。
+- 真实负例评测：修复 diff 截断与 D 组预算后，发现旧预算下 D 完成率仅 3/24（Flask），pytest 0/9；详见案例 04。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
+| P0 | 给评测加 `completion_rate`，未完成运行不计入质量均值 | D 组完成率与失败分布 |
+| P0 | 定位 B 组 4.4GB 内存增长并加消息/结果上限 | 可重复的长时间运行 |
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
 | P0 | 用 `--reviewed` 抓 10 条有人工评论的候选并标注 | 通过 label_audit 的第一批真实数据；评论只作线索 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |

@@ -326,7 +326,7 @@ python -m review_runtime.mcp_server --transport sse --role orchestrator \
 - [docs/comparison.md](docs/comparison.md)：与 LangGraph / CrewAI / AutoGen 的能力对比、公平对比协议与面试问答
 - [docs/eval.md](docs/eval.md)：真实数据集、标注、统计、结果表与 case study 模板
 - [docs/labeling.md](docs/labeling.md)：真实 PR 标注保姆级教程、标签粒度与冻结流程
-- [docs/case-studies/](docs/case-studies/README.md)：负结果、真实 pilot、报告错配与预算终止
+- [docs/case-studies/](docs/case-studies/README.md)：负结果、真实 pilot、报告错配、预算终止与真实 PR 负例评测
 - [docs/failure-analysis.md](docs/failure-analysis.md)：10 类失败归因与回归模板
 - [docs/production.md](docs/production.md)：并发、持久化、多租户、鉴权、成本与迁移顺序
 - [docs/observability.md](docs/observability.md)：trace、指标、SLO、告警、脱敏
