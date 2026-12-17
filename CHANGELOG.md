@@ -6,7 +6,9 @@
 
 - `scripts/evaluate.py` / `review_runtime.evals.evaluate`：one-shot baseline、重复运行、bootstrap 95% CI、配对比较、结果表。
 - `review_runtime/evals/pricing.py` + `pricing.yaml`：按模型显式配置单价，未知模型不借用其他价格。
-- `scripts/fetch_prs.py`：抓取公开已合并 PR diff，生成待人工标注的数据集骨架。
+- `scripts/fetch_prs.py`：PR 行数/文档/lock/二进制过滤、PR 元数据、HTML 回退与标注工作表。
+- `scripts/label_audit.py`：标签行号、重复、负例、过宽跨度审计，输出 dataset sha256。
+- `docs/labeling.md`：真实 PR 标注保姆级教程与冻结流程。
 - 真实/注入缺陷数据集模板与评测协议 `docs/eval.md`。
 - 写操作一次性确认令牌 `--confirm <TOKEN>`；`REVIEW_DISABLE_WRITES=1` 供 CI 硬禁用。
 - MCP HTTP/SSE 可选 Bearer token（`--token` / `REVIEW_MCP_TOKEN`）。

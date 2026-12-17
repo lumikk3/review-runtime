@@ -29,5 +29,8 @@
     }
   ],
   "labels": "manual_non_blind",
-  "note": "两次运行同一 diff/模型/组：第一次 blocked 且 0 finding，保留在 failed-runs；第二次 completed，作为当前 pilot。"
+  "note": "两次运行同一 diff/模型/组：第一次 blocked 且 0 finding，保留在 failed-runs；第二次 completed，作为当前 pilot。",
+  "dataset_sha256": "a8182d9fd9de0832e9263b8c7f9fbf1541ebdfc2c4298e7f618f344e391c07bd",
+  "label_audit": "label-audit.json",
+  "label_audit_warnings": 1
 }

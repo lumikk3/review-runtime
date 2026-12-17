@@ -24,6 +24,7 @@ def test_workflow_declares_test_and_smoke_jobs() -> None:
     )
     assert "ruff check" in quality_steps
     assert "mypy" in quality_steps
+    assert "scripts/label_audit.py" in quality_steps
     assert "--cov-fail-under" in quality_steps
     smoke_steps = " ".join(step.get("run", "") for step in jobs["smoke"]["steps"])
     assert "review_runtime.cli review" in smoke_steps

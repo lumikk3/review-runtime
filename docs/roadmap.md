@@ -5,7 +5,7 @@
 - 运行时：状态机、上下文预算、错误恢复、幂等、trace/回放/审计。
 - 多角色：三个审查者 + 独立 Verifier + D/Dprime 消融。
 - 协议：MCP stdio/HTTP-SSE、A2A、SKILLS。
-- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、187 测试。
+- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、193 测试。
 - 安全：写操作一次性确认、CI 禁用写、MCP token、日志脱敏、注入/伪造测试。
 - 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、真实/注入数据模板与抓取脚本。
 - 数据：32 条注入缺陷 + 10 条安全负例（`review_runtime/evals/datasets/injected/`）。
@@ -17,12 +17,15 @@
 - 聚合：冲突去重、Verifier 幂等、过滤去重后孤儿 verdict。
 - 溯源：报告 `metadata`（model/prompt/git/diff/mode）；pilot 增加 `provenance.json` 与重生成脚本。
 - 真实 pilot：第二次 live 运行 9 条 finding、5/7 命中；第一次 blocked 已保留为失败样本。
+- 数据工具：PR 过滤抓取、HTML 回退、标签审计、标注协议与候选工作表。
+- 候选数据：`reports/datasets/flask-12/` 已抓 8 条，待人工标注。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
+| P0 | 先标注 `reports/datasets/flask-12/` 的 8 条候选 | 通过 label_audit 的第一批真实数据 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
 | P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |
 | P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |

@@ -56,6 +56,11 @@ jobs:
         run: python -m ruff check .
       - name: Mypy
         run: python -m mypy
+      - name: Label audit
+        run: |
+          python scripts/label_audit.py \
+            --dataset review_runtime/evals/datasets/injected/dataset.yaml \
+            --output "$RUNNER_TEMP/label-audit"
       - name: Tests with coverage
         run: |
           python -m pytest -q \

@@ -38,6 +38,14 @@ python scripts/fetch_prs.py --repo pallets/flask --limit 30
 # labels 初始为空，必须人工标注后再评测
 ```
 
+标注前先读 [docs/labeling.md](labeling.md)。标完必须运行审计并记下 `dataset_sha256`：
+
+```bash
+python scripts/label_audit.py --dataset reports/datasets/pallets-flask/dataset.yaml --strict
+```
+
+审计会检查标签是否落在新增行、是否有重复/过宽标签，并生成 `label-audit.json` / `label-audit.md`。
+
 ## 3. 运行协议
 
 ```bash

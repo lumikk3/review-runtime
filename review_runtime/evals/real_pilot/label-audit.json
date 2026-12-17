@@ -1,0 +1,23 @@
+{
+  "dataset": "review_runtime\\evals\\real_pilot\\dataset.yaml",
+  "dataset_sha256": "a8182d9fd9de0832e9263b8c7f9fbf1541ebdfc2c4298e7f618f344e391c07bd",
+  "is_sample": false,
+  "case_count": 1,
+  "label_count": 7,
+  "errors": [],
+  "warnings": [
+    "playground-cart-coupon: tests/test_cart.py:13-18 跨度 6 行，其中只有 3 行是新增行；考虑拆细标签"
+  ],
+  "cases": [
+    {
+      "case_id": "playground-cart-coupon",
+      "diff_sha256": "c6a83b2e56727d030fe132f9a4abfb34e6433ef8cb43498816ef8a00806d1f50",
+      "labels": 7,
+      "files": [
+        "app/cart.py",
+        "app/coupon.py",
+        "tests/test_cart.py"
+      ]
+    }
+  ]
+}

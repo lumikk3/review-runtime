@@ -10,7 +10,7 @@
 
 ## 先看结论（2026-12-17）
 
-- **机制与工程完成度可以作为面试材料**：187 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
+- **机制与工程完成度可以作为面试材料**：193 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
 - **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1）和 playground pilot 的两次运行（一次 blocked、一次 completed，9 findings / 5/7 命中），**不构成质量结论**。
 - 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
@@ -117,6 +117,14 @@ python scripts/evaluate.py \
 python scripts/fetch_prs.py --repo owner/name --limit 30
 # 生成 reports/datasets/owner-name/dataset.yaml + diff 文件；labels 必须人工标注
 ```
+
+标注协议见 [docs/labeling.md](docs/labeling.md)。标完先审计，再冻结数据：
+
+```powershell
+python scripts/label_audit.py --dataset reports/datasets/owner-name/dataset.yaml --strict
+```
+
+审计会检查标签是否落在 diff 新增行、是否有重复/过宽标签，并输出 `dataset_sha256`；通过后才能真正跑评测。
 
 数据模板：[real.example.yaml](review_runtime/evals/datasets/real.example.yaml)、[injected.example.yaml](review_runtime/evals/datasets/injected.example.yaml)。
 
@@ -310,6 +318,7 @@ python -m review_runtime.mcp_server --transport sse --role orchestrator \
 - [docs/design.md](docs/design.md)：为什么自研 runtime、状态机、预算、角色隔离、失败分类、生产化缺口
 - [docs/comparison.md](docs/comparison.md)：与 LangGraph / CrewAI / AutoGen 的能力对比、公平对比协议与面试问答
 - [docs/eval.md](docs/eval.md)：真实数据集、标注、统计、结果表与 case study 模板
+- [docs/labeling.md](docs/labeling.md)：真实 PR 标注保姆级教程、标签粒度与冻结流程
 - [docs/case-studies/](docs/case-studies/README.md)：负结果、真实 pilot、报告错配与预算终止
 - [docs/failure-analysis.md](docs/failure-analysis.md)：10 类失败归因与回归模板
 - [docs/production.md](docs/production.md)：并发、持久化、多租户、鉴权、成本与迁移顺序

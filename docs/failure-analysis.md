@@ -45,7 +45,8 @@
 - **识别**：finding 语义正确，但 file/line 对不上；报告和 diff 版本不一致。
 - **归因**：PR 更新、报告复用、label 按旧行号标注。
 - **处理**：用 `run_id` 校验报告与 diff；重新对当前 diff 运行；标注时记录 diff sha256。
-- **回归**：`score_report.py` 的 run_id 校验测试；`line_drift` 故障场景。
+- **已观察**：pilot 的测试回归标签 `tests/test_cart.py:13-18` 跨 6 行、只有 3 行新增；模型报 `17-18`，IoU=0.33 被判漏检。`label_audit.py` 会直接警告这类过宽标签。
+- **回归**：`score_report.py` 的 run_id 校验测试；`line_drift` 故障场景；`test_label_audit.py`。
 
 ### 5. Verifier 误判/重复验证
 
