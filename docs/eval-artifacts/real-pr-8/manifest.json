@@ -1,0 +1,123 @@
+{
+  "artifact": "real-pr-8",
+  "generated_at": "2026-12-18",
+  "evaluation_mode": "live",
+  "group": "D",
+  "repeats": 1,
+  "model": "deepseek-v4.1-flash",
+  "prompt_version": "2026-12-17-r1",
+  "git_sha": "2852316",
+  "dataset": "reports/datasets/flask-12/dataset.yaml",
+  "dataset_sha256": "cf1a7c540000a90b526cd0ce27fb6849715b31bae1076d373804ae342e4ae2a2",
+  "dataset_note": "8 merged Flask PRs, human-confirmed negatives; false-positive pilot only, no recall labels.",
+  "network_note": "First pass had 4 external LLM ConnectError failures; cases retried after the endpoint recovered.",
+  "cases": [
+    {
+      "case_id": "pr-5795",
+      "pr_url": "https://github.com/pallets/flask/pull/5795",
+      "diff_sha256": "3095034d1b5712b979336ebd1e321b5fef7dc84905173f2d9a1e4b78deaea4e7",
+      "tokens": 102103,
+      "findings": 5,
+      "breakdown": {
+        "bug/nit": 1,
+        "security/minor": 1,
+        "security/nit": 1,
+        "style/nit": 2
+      },
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-5799",
+      "pr_url": "https://github.com/pallets/flask/pull/5799",
+      "diff_sha256": "e36bf8c9a8c12df628fff40b8092e9174bcf6220094da384e12d9cba0656f622",
+      "tokens": 147789,
+      "findings": 3,
+      "breakdown": {
+        "security/minor": 1,
+        "style/nit": 2
+      },
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-5844",
+      "pr_url": "https://github.com/pallets/flask/pull/5844",
+      "diff_sha256": "894fe8dd8aa710621fe4dc4e5299f6169b8f9d66b4d2eece7da21dbf22cdb321",
+      "tokens": 105626,
+      "findings": 2,
+      "breakdown": {
+        "style/minor": 1,
+        "style/nit": 1
+      },
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-5899",
+      "pr_url": "https://github.com/pallets/flask/pull/5899",
+      "diff_sha256": "acb6b40b2fc02064becdd64d757e847540413a20edc1b4b4973d3e1c4d950228",
+      "tokens": 109405,
+      "findings": 6,
+      "breakdown": {
+        "bug/major": 1,
+        "style/minor": 3,
+        "style/nit": 2
+      },
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-5903",
+      "pr_url": "https://github.com/pallets/flask/pull/5903",
+      "diff_sha256": "147a253e6dc8059ff6716f6d0f09bde7218dee77eaf971e3e0d24060e3d992df",
+      "tokens": 35399,
+      "findings": 0,
+      "breakdown": {},
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-6013",
+      "pr_url": "https://github.com/pallets/flask/pull/6013",
+      "diff_sha256": "cdbfe826fee4c4fb6013c3ad8d697ec6f6426e4ba5a78daf61a9c059b809a3ed",
+      "tokens": 32558,
+      "findings": 0,
+      "breakdown": {},
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-6133",
+      "pr_url": "https://github.com/pallets/flask/pull/6133",
+      "diff_sha256": "cce6fa42cebe64072396ba3a3fb9d47523648b694338f14c48dddab7abf28073",
+      "tokens": 102064,
+      "findings": 1,
+      "breakdown": {
+        "bug/nit": 1
+      },
+      "stop_reason": "completed"
+    },
+    {
+      "case_id": "pr-6176",
+      "pr_url": "https://github.com/pallets/flask/pull/6176",
+      "diff_sha256": "0be9b00d9e473ab0e3cd6a9114f4a0645b0fcc5fbb7bbefdf6f1254c8f680a1b",
+      "tokens": 155013,
+      "findings": 0,
+      "breakdown": {},
+      "stop_reason": "completed"
+    }
+  ],
+  "totals": {
+    "cases": 8,
+    "completed": 8,
+    "tokens": 789957,
+    "findings": 17,
+    "by_category": {
+      "bug": 3,
+      "security": 3,
+      "style": 11
+    },
+    "by_severity": {
+      "major": 1,
+      "minor": 6,
+      "nit": 10
+    },
+    "cases_with_findings": 5,
+    "cases_without_findings": 3
+  }
+}

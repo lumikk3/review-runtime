@@ -30,6 +30,7 @@ METRIC_KEYS = (
     "false_positive_rate",
     "negative_case_accuracy",
     "line_accuracy",
+    "completion_rate",
     "hallucinated_findings",
     "context_peak_tokens",
     "cumulative_tokens",
@@ -305,6 +306,20 @@ def compute_metrics(
         reason = getattr(event, "stop_reason", None)
         if reason is not None:
             stop_reasons[event.run_id] = reason
+    run_stop_reason = next(reversed(stop_reasons.values()), None)
+    completed = run_stop_reason == "completed"
+    quality = {
+        "recall": core["recall"],
+        "precision": core["precision"],
+        "false_positive_rate": core["false_positive_rate"],
+        "negative_case_accuracy": core["negative_case_accuracy"],
+        "line_accuracy": core["line_accuracy"],
+        "hallucinated_findings": (
+            float(len(hallucinated)) if has_verification else None
+        ),
+    }
+    if not completed:
+        quality = dict.fromkeys(quality, None)
 
     cost = (
         pricing.cost(input_tokens, output_tokens)
@@ -315,14 +330,13 @@ def compute_metrics(
         )
     )
     return {
-        "recall": core["recall"],
-        "precision": core["precision"],
-        "false_positive_rate": core["false_positive_rate"],
-        "negative_case_accuracy": core["negative_case_accuracy"],
-        "line_accuracy": core["line_accuracy"],
-        "hallucinated_findings": (
-            float(len(hallucinated)) if has_verification else None
-        ),
+        "recall": quality["recall"],
+        "precision": quality["precision"],
+        "false_positive_rate": quality["false_positive_rate"],
+        "negative_case_accuracy": quality["negative_case_accuracy"],
+        "line_accuracy": quality["line_accuracy"],
+        "completion_rate": 1.0 if completed else 0.0,
+        "hallucinated_findings": quality["hallucinated_findings"],
         "context_peak_tokens": float(max(peaks, default=0.0)),
         "cumulative_tokens": float(input_tokens + output_tokens),
         "cost_usd": cost,

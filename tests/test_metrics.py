@@ -77,8 +77,8 @@ def test_compute_metrics_uses_trace_snapshot_and_labels() -> None:
         make_event(2, 20.0, 20, 10, 0.4),
     ]
     state = RunState(
-        run_id="metric-run", phase="FAILED", token_budget=1000,
-        context_peak=400, stop_reason="budget_exceeded",
+        run_id="metric-run", phase="DONE", token_budget=1000,
+        context_peak=400, stop_reason="completed",
     )
     board = Blackboard(
         findings=[hit, missed],
@@ -100,6 +100,7 @@ def test_compute_metrics_uses_trace_snapshot_and_labels() -> None:
     assert metrics["precision"] == 0.5
     assert metrics["false_positive_rate"] == 0.5
     assert metrics["line_accuracy"] == 0.5
+    assert metrics["completion_rate"] == 1.0
     assert metrics["label_count"] == 1
     assert metrics["matched_label_count"] == 1
     assert metrics["finding_count"] == 2
@@ -110,7 +111,27 @@ def test_compute_metrics_uses_trace_snapshot_and_labels() -> None:
     assert metrics["cumulative_tokens"] == 45.0
     assert metrics["cost_usd"] == pytest.approx(30 * 0.15 / 1_000_000 + 15 * 0.60 / 1_000_000)
     assert metrics["latency_p95_ms"] == 20.0
+    assert metrics["stuck_or_overflow_events"] == 0.0
+
+
+def test_incomplete_run_excludes_quality_metrics() -> None:
+    events = [make_event(1, 10.0, 10, 5, 0.2)]
+    state = RunState(
+        run_id="metric-run", phase="FAILED", token_budget=1000,
+        context_peak=400, stop_reason="budget_exceeded",
+    )
+    attach_run_snapshot(events, state, Blackboard(findings=[make_finding()]))
+
+    metrics = compute_metrics(events, [label()])
+
+    assert metrics["completion_rate"] == 0.0
     assert metrics["stuck_or_overflow_events"] == 1.0
+    assert metrics["finding_count"] == 1
+    for key in (
+        "recall", "precision", "false_positive_rate",
+        "negative_case_accuracy", "line_accuracy", "hallucinated_findings",
+    ):
+        assert metrics[key] is None
 
 
 def test_hit_requires_strictly_greater_than_half_interval_iou() -> None:
@@ -152,7 +173,8 @@ def test_negative_case_and_zero_denominators_are_deterministic() -> None:
     assert empty["precision"] is None
     assert empty["line_accuracy"] is None
     assert empty["negative_case_accuracy"] is None
-    assert empty["false_positive_rate"] == 0.0
+    assert empty["false_positive_rate"] is None
+    assert empty["completion_rate"] == 0.0
     assert empty["finding_count"] == 0
     assert all(
         value is None or value == 0 or value == 0.0

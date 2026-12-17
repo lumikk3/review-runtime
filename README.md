@@ -8,11 +8,11 @@
 
 技术主体是运行时而不是 prompt：工具注册与权限、PLAN → ACT → OBSERVE 状态机、上下文预算、结构化错误恢复、多角色黑板、确定性聚合、Trace / 回放 / 审计，以及 MCP / A2A / Docker 沙箱。
 
-## 先看结论（2026-12-17）
+## 先看结论（2026-12-18）
 
-- **机制与工程完成度可以作为面试材料**：193 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
-- **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1）和 playground pilot 的两次运行（一次 blocked、一次 completed，9 findings / 5/7 命中），**不构成质量结论**。
-- 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
+- **机制与工程完成度可以作为面试材料**：201 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
+- **真实效果证据开始有 pilot，但仍不够**：确定性回放只证明链路正确；真实模型目前有 `minimal.diff` 五组单次试点、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot（8/8 完成、17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major）。n=8、单次、无 baseline，只能作为误报线索，不能当召回率或幻觉率。索引见 [manifest](docs/eval-artifacts/real-pr-8/manifest.json)。
+- 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实正例仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
 - 横向对比、案例、失败分析、生产化与可观测设计已单独成文，见文末文档索引。
 

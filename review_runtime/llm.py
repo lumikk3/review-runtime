@@ -13,7 +13,7 @@ from review_runtime.models import Message
 from review_runtime.runtime.trace import TraceWriter
 
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
-RETRY_DELAYS_S = (1.0, 2.0)
+RETRY_DELAYS_S = (2.0, 5.0, 10.0)
 
 
 @dataclass
@@ -173,7 +173,10 @@ class OpenAICompatibleClient:
                     f"LLM 返回 {status}: {exc.response.text[:300]}",
                 ) from exc
             except httpx.HTTPError as exc:
-                last_error = LLMRequestError("INTERNAL", f"LLM 网络错误：{exc}")
+                last_error = LLMRequestError(
+                    "INTERNAL",
+                    f"LLM 网络错误：{type(exc).__name__}: {exc!r}",
+                )
                 if attempt < len(RETRY_DELAYS_S):
                     await asyncio.sleep(RETRY_DELAYS_S[attempt])
                     continue

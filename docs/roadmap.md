@@ -5,7 +5,7 @@
 - 运行时：状态机、上下文预算、错误恢复、幂等、trace/回放/审计。
 - 多角色：三个审查者 + 独立 Verifier + D/Dprime 消融。
 - 协议：MCP stdio/HTTP-SSE、A2A、SKILLS。
-- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、193 测试。
+- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、201 测试。
 - 安全：写操作一次性确认、CI 禁用写、MCP token、日志脱敏、注入/伪造测试。
 - 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、真实/注入数据模板与抓取脚本。
 - 数据：32 条注入缺陷 + 10 条安全负例（`review_runtime/evals/datasets/injected/`）。

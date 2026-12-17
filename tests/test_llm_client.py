@@ -2,7 +2,12 @@
 
 import asyncio
 
+import httpx
+import pytest
+
+import review_runtime.llm as llm_module
 from review_runtime.llm import (
+    LLMRequestError,
     LLMResponse,
     OpenAICompatibleClient,
     ReplayClient,
@@ -28,6 +33,30 @@ def test_timeout_follows_env(monkeypatch):
 def test_null_tool_calls_are_empty():
     assert _parse_tool_calls({"tool_calls": None}) == []
     assert _parse_tool_calls({}) == []
+
+
+def test_network_error_message_includes_exception_type(monkeypatch):
+    class FailingClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            raise httpx.ConnectError("")
+
+    monkeypatch.setattr(llm_module, "RETRY_DELAYS_S", (0.0, 0.0))
+    monkeypatch.setattr(
+        llm_module.httpx, "AsyncClient", lambda **kwargs: FailingClient()
+    )
+    client = OpenAICompatibleClient(api_key="test")
+
+    with pytest.raises(LLMRequestError) as exc:
+        asyncio.run(client.generate([Message("user", "ok", 1, "plan")], []))
+
+    assert "LLM 网络错误" in str(exc.value)
+    assert "ConnectError" in str(exc.value)
 
 
 def test_parse_tool_calls_keeps_ids():

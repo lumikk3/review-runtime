@@ -40,6 +40,7 @@ REPLAY_FIXTURE = (
 )
 PAIRED_METRICS = ("recall", "precision", "false_positive_rate", "cost_usd")
 SUMMARY_METRICS = (
+    "completion_rate",
     "recall",
     "precision",
     "false_positive_rate",
@@ -134,13 +135,14 @@ def _format_cost(value: dict | None) -> str:
 
 def _result_table(summary: dict[str, dict]) -> str:
     lines = [
-        "| group | n | recall | precision | FP/PR | cost/PR | p95 latency |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "| group | n | completed | recall | precision | FP/PR | cost/PR | p95 latency |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for group, data in summary.items():
         metrics = data["metrics"]
         lines.append(
             f"| {group} | {data['n']} | "
+            f"{_format(metrics['completion_rate'])} | "
             f"{_format(metrics['recall'])} | "
             f"{_format(metrics['precision'])} | "
             f"{_format(metrics['false_positive_rate'])} | "

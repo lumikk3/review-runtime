@@ -51,7 +51,7 @@
 - 12 条 finding 全部被 Verifier 标为 `confirmed`，但标签仍是负例，所以按标签口径是
   12/12 “误报”。
 
-这 12 条不能都叫幻觉：8 条是 style/nit，2 条 major 需要人工判断
+这 12 条不能都叫幻觉：7 条是 style/nit，5 条是 bug/security，其中 2 条 major 需要人工判断
 （`pr-5795` 的 `github.ref_name` 未加引号、`pr-5899` 的 `should_ignore_error`
 兼容性）。这说明“干净 PR = 零 finding”这个负例口径过严；要么把可接受的
 style/minor 明确排除，要么把这类真实建议补进标签，不能事后二选一。

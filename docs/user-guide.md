@@ -81,7 +81,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-最后一行显示 `193 passed` 之类即表示环境正常。这一步不需要 API Key，也不需要 Docker。
+最后一行显示 `201 passed` 之类即表示环境正常。这一步不需要 API Key，也不需要 Docker。
 
 ---
 
