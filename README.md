@@ -351,8 +351,8 @@ review_runtime/
 
 ## 限制
 
-- 真实 PR 样本量与人工标注仍是最大限制；当前只有 n=1 pilot、11 条真实负例（其中 3 条 D smoke 完成）和 42 条受控注入数据，不宣称统计显著。
-- D 组真实 PR 的成本约 122k token/条；完整 8 条 × 3 次尚未跑完。曾观察到 4.4GB 的 Python 进程，但单条和连续 3 次复现都只有 120–127MB，未归因到 runtime；工具结果已加 32k 字符窗口上限。
+- 真实 PR 样本量与人工标注仍是最大限制；当前只有 n=1 pilot、11 条真实负例（8 条 D 单次完成）和 42 条受控注入数据，不宣称统计显著。
+- 8 条 D 单次平均 98.7k token/PR，17 条 finding 中 11 条是 style/nit、仅 1 条 major；没有 baseline 与重复运行，也不能直接当幻觉率。
 - 多角色是受控工作流，不是完全自主 agent；模型决策点集中在工具选择、finding 内容、自查和 Verifier 三问。
 - 与 LangGraph / CrewAI / AutoGen 只有能力矩阵，没有同数据集实跑数字；不能用它宣称“比框架好”。
 - 成本、延迟与并发尚未做生产级优化；Dashboard、审计与沙箱是单机形态。生产化设计见 [docs/production.md](docs/production.md)，但尚未实现。

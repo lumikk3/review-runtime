@@ -19,7 +19,7 @@
 - 真实 pilot：第二次 live 运行 9 条 finding、5/7 命中；第一次 blocked 已保留为失败样本。
 - 数据工具：PR 过滤抓取、HTML 回退、标签审计、标注协议与候选工作表；`--reviewed` 可按仓库抓人工行内 review 评论并导出线索。
 - 候选数据：`reports/datasets/flask-12/` 8 条与 `reports/datasets/pytest-reviewed/` 3 条经人工确认为负例；审计通过。
-- 真实负例评测：修复 diff 截断与 D 组预算后，旧预算下 D 完成率仅 3/24（Flask），pytest 0/9；3 条修复后 smoke 全部完成，平均 122.6k token/PR。详见案例 04。
+- 真实负例评测：修复 diff 截断与 D 组预算后，旧预算下 D 完成率仅 3/24（Flask），pytest 0/9；8 条 D 单次最终完成，平均 98.7k token/PR，17 条 finding 中 11 条是 style/nit。详见案例 04。
 
 ## 下一步（建议 10 天）
 
