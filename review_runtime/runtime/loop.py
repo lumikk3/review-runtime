@@ -373,6 +373,8 @@ async def _run_review_impl(diff: str, config: Config, client: LLMClient,
         )
         board = Blackboard()
     store = ContentStore(trace.data_dir / "content.sqlite3")
+    if state.original_diff_ref is None:
+        state.original_diff_ref = store.put(diff)
     # 元数据随 checkpoint 持久化；resume 时不能重新生成 generated_at，
     # 否则同一个 run 的两次读取会得到不同报告。
     if not state.metadata:

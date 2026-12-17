@@ -190,6 +190,11 @@ def original_diff_ref(board: Blackboard) -> str | None:
 
 async def _parse_diff_tool(state: RunState, board: Blackboard,
                            store: ContentStore, diff: str):
+    # 模型可能因输出上限截断 diff 参数；优先使用运行时保存的原始 diff。
+    if state.original_diff_ref is not None:
+        original = store.get(state.original_diff_ref)
+        if original is not None:
+            diff = original
     try:
         parsed = _parse_diff_document(diff)
     except DiffParseError as exc:

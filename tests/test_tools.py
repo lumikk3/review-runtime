@@ -65,6 +65,26 @@ def test_parse_minimal_diff() -> None:
     assert any("f\"SELECT * FROM users" in line for line in hunks[0].added)
 
 
+async def test_parse_diff_uses_runtime_original_when_model_truncates(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    full = FIXTURE.read_text(encoding="utf-8")
+    truncated = full[: full.index("@@") + 5]
+
+    broken = await dispatch(
+        "orchestrator", "parse_diff", {"diff": truncated}, state, board, store
+    )
+    assert broken.ok is False
+    assert broken.error["code"] == "DIFF_UNPARSABLE"
+
+    state.original_diff_ref = store.put(full)
+    repaired = await dispatch(
+        "orchestrator", "parse_diff", {"diff": truncated}, state, board, store
+    )
+    assert repaired.ok is True
+    assert board.hunks
+    assert board.hunks[0].file == "app/db.py"
+
+
 async def test_dispatch_error_order_permission_and_validation(tmp_path) -> None:
     state, board, store = setup_runtime(tmp_path)
     unknown = await dispatch("nobody", "missing", {"bad": 1}, state, board, store)
