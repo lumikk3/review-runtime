@@ -36,14 +36,34 @@
 单条 `pr-5899` smoke 在 25 步、123k token 下完成，说明提高预算后能收敛，
 但成本约为单角色的 4 倍。
 
+## 修复后的 3 条 D 组小样本
+
+在提高预算后，选 3 条代表 PR 各跑 1 次（`pr-6176`、`pr-5899`、`pr-5795`）：
+
+| case | stop | token | p95 延迟 | findings | 严重度分布 |
+|---|---|---:|---:|---:|---|
+| pr-6176 | completed | 151,441 | 26.2 s | 2 | style minor 1、style nit 1 |
+| pr-5899 | completed | 97,580 | 18.7 s | 6 | bug major 1、bug minor 1、bug nit 1、style minor 3 |
+| pr-5795 | completed | 118,863 | 110.8 s | 4 | security major 1、bug nit 1、style nit 2 |
+
+- 完成率 3/3，没有 `stuck` 或 `budget_exceeded`；
+- 平均 122.6k token/PR，最慢一次 110.8 秒；
+- 12 条 finding 全部被 Verifier 标为 `confirmed`，但标签仍是负例，所以按标签口径是
+  12/12 “误报”。
+
+这 12 条不能都叫幻觉：8 条是 style/nit，2 条 major 需要人工判断
+（`pr-5795` 的 `github.ref_name` 未加引号、`pr-5899` 的 `should_ignore_error`
+兼容性）。这说明“干净 PR = 零 finding”这个负例口径过严；要么把可接受的
+style/minor 明确排除，要么把这类真实建议补进标签，不能事后二选一。
+
 ## 有效观察
 
 - 旧预算下 D 的 3 次完成运行（Flask `pr-6133`、`pr-6013` 相关 trial）没有 finding；
 - 未完成的运行在 `pr-5899`、`pr-5795`、`pr-5799` 上产生过 style/nit；
   这些运行被预算截断，不能算最终报告质量；
-- 提高预算后的 `pr-5899` 完成报告有 5 条 finding：2 条 style minor、
-  1 条 bug major、1 条 bug nit、1 条 style nit。其中 bug major 指向
-  `should_ignore_error: None = None` 的类型/语义问题，是否成立仍需人工判断；
+- 提高预算后的 `pr-5899` 完成报告有 6 条 finding：3 条 style minor、
+  1 条 bug major、1 条 bug minor、1 条 bug nit。bug major 指向
+  `should_ignore_error: None = None` 的兼容性，是否成立仍需人工判断；
 - B 组在 `pr-6176` 完成过一次，报告 4 条 finding，全部是 style/nit，
   例如函数内 `import warnings`、类型注解不一致；之后 B 进程内存涨到 4.4GB，
   被手动停止，因此没有完整 B 组结果。
@@ -60,7 +80,7 @@
 
 ## 下一步
 
-- 先在 3–5 条 case 上把 D 的 token/步数分布跑出来，再决定是否全量；
+- 3 条小样本已完成：3/3 completed，平均 122.6k token/PR；下一步再决定是否扩到 8 条和重复 3 次；
 - 给 B 组加内存与消息长度上限，定位 4.4GB 的来源；
 - 评测指标增加 `completion_rate`，并把未完成运行从质量均值中排除；
 - 需要真实召回率时，继续找人工确认的正例，或明确使用注入缺陷集，不能混报。
