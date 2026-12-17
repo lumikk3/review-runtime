@@ -19,6 +19,7 @@ from review_runtime.runtime.errors import error_result
 from review_runtime.runtime.loop import (
     _recovery_attempts,
     _run_id,
+    _run_review_impl,
     action_signature,
     check_termination,
     pending_confirmation,
@@ -450,7 +451,7 @@ async def test_group_c_performs_exactly_two_self_review_rounds(tmp_path) -> None
 
 
 def test_loop_uses_explicit_phase_machine() -> None:
-    source = inspect.getsource(run_review)
+    source = inspect.getsource(_run_review_impl)
     assert "while True" not in source
     assert 'state.phase = "ACT"' in source
     assert 'state.phase = "OBSERVE"' in source

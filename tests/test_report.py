@@ -11,7 +11,7 @@ from review_runtime.aggregation.report import (
     write_report,
 )
 from review_runtime.cli import main
-from review_runtime.models import Blackboard, Finding, RunState, Verdict
+from review_runtime.models import Blackboard, Finding, ReviewReport, RunState, Verdict
 from review_runtime.runtime.loop import _run_id
 
 
@@ -106,6 +106,42 @@ def test_refuted_finding_is_dropped_and_counted(tmp_path, monkeypatch) -> None:
     assert (tmp_path / "reports/report-refuted.md").is_file()
 
 
+def test_report_drops_verdicts_for_deduped_duplicate_findings() -> None:
+    first = make_finding("first")
+    duplicate = make_finding("second", author_role="bug_hunter")
+    state = RunState(run_id="report-dedupe-verdicts", phase="DONE", step=2)
+    board = Blackboard(
+        findings=[first, duplicate],
+        verdicts=[make_verdict("first"), make_verdict("second")],
+    )
+
+    report = build_report(state, board, "D")
+
+    assert len(report.findings) == 1
+    assert [verdict.finding_id for verdict in report.verdicts] == ["first"]
+    assert report.metrics["false_positive_intercepted"] == 0.0
+
+
+def test_duplicate_conflicts_are_merged_in_report() -> None:
+    finding = make_finding()
+    state = RunState(run_id="report-conflicts", phase="DONE", step=2)
+    duplicate = {
+        "kind": "hunk_id_mismatch",
+        "finding_id": "unknown",
+        "note": "parse_diff 与 list_hunks 的 hunk 编号不一致",
+    }
+    board = Blackboard(
+        findings=[finding],
+        verdicts=[make_verdict()],
+        conflicts=[dict(duplicate), dict(duplicate)],
+    )
+
+    report = build_report(state, board, "D")
+
+    assert len(report.conflicts) == 1
+    assert report.conflicts[0]["kind"] == "hunk_id_mismatch"
+
+
 def test_duplicate_uses_highest_severity_and_low_confidence_becomes_nit() -> None:
     first = make_finding("first", severity="minor", confidence=0.95)
     duplicate = make_finding(
@@ -143,6 +179,14 @@ def test_cli_group_a_uses_packaged_diff_and_replay_without_api_key(
     report = json.loads(output)
     assert report["group"] == "A"
     assert report["stop_reason"] == "completed"
+    metadata = report["metadata"]
+    assert metadata["evaluation_mode"] == "deterministic_replay"
+    assert metadata["model"] == "replay"
+    assert metadata["prompt_version"]
+    assert len(metadata["diff_sha256"]) == 64
+    assert "generated_at" in metadata
+    assert "git_sha" in metadata
+    assert "metadata" not in ReviewReport.model_json_schema()["properties"]
     diff = (Path(__file__).resolve().parents[1]
             / "review_runtime/evals/fixtures/minimal.diff").read_text(encoding="utf-8")
     run_id = _run_id(diff)

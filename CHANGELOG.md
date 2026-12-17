@@ -23,6 +23,9 @@
 - `docs/case-studies/`（3 例）、`docs/failure-analysis.md`（10 类）、`docs/production.md`、`docs/observability.md`。
 - `scripts/demo.ps1` 一键回放 Demo、Dashboard `?run=&tab=&view=` 深链、3 张截图与界面轮播。
 - 角色 prompt 契约测试、Demo 资产测试。
+- 报告 `metadata`（model / prompt_version / git_sha / diff_sha256 / evaluation_mode），不进入模型可见 schema。
+- `scripts/regenerate_pilot.py`：只接受 live 报告，缺 key 或回放时拒绝覆盖 pilot；现有 pilot 增加 `provenance.json`。
+- 报告层修复：冲突按归一化内容去重；`verify_finding` 对同一 finding 返回首次 verdict；过滤去重后残留的孤儿 verdict。
 
 ### Changed
 

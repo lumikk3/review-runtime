@@ -86,6 +86,16 @@ class ConcurrentRoleClient:
         return LLMResponse("没有具备证据的 finding", [], 2, 1)
 
 
+def test_publish_deduplicates_same_conflict() -> None:
+    board = Blackboard()
+    conflict = {"finding_id": "f-1", "kind": "hunk_id_mismatch", "note": "same"}
+
+    publish(board, "conflict", conflict, "verifier", 1.0, 1)
+    publish(board, "conflict", dict(conflict), "verifier", 1.0, 2)
+
+    assert board.conflicts == [conflict]
+
+
 def test_role_specs_match_m5_tool_boundaries() -> None:
     assert set(ROLE_SPECS) == {
         "orchestrator", "bug_hunter", "security_auditor",

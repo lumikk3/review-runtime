@@ -5,7 +5,7 @@
 - 运行时：状态机、上下文预算、错误恢复、幂等、trace/回放/审计。
 - 多角色：三个审查者 + 独立 Verifier + D/Dprime 消融。
 - 协议：MCP stdio/HTTP-SSE、A2A、SKILLS。
-- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、180 测试。
+- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、187 测试。
 - 安全：写操作一次性确认、CI 禁用写、MCP token、日志脱敏、注入/伪造测试。
 - 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、真实/注入数据模板与抓取脚本。
 - 数据：32 条注入缺陷 + 10 条安全负例（`review_runtime/evals/datasets/injected/`）。
@@ -14,14 +14,16 @@
 - 材料：3 个 case study、10 类失败归因、横向对比、生产化/可观测设计。
 - Demo：`scripts/demo.ps1` 一键回放 + Dashboard，三张截图与界面轮播。
 - 回归：角色 prompt 契约测试、Demo 资产测试、真实报告评分测试。
+- 聚合：冲突去重、Verifier 幂等、过滤去重后孤儿 verdict。
+- 溯源：报告 `metadata`（model/prompt/git/diff/mode）；pilot 增加 `provenance.json` 与重生成脚本。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
+| P0 | 用真实 key 重跑 pilot（`scripts/regenerate_pilot.py`） | 带 model/prompt/git sha 的 live 报告 |
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
-| P0 | 修复 pilot 暴露的重复冲突/重复验证 | 聚合去重 + 幂等测试 |
 | P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |
 | P1 | 真实 run 的录屏（不是截图轮播） | README demo 区 |
 | P1 | 第二人盲标与标注一致性检查 | 降低作者偏见 |

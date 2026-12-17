@@ -10,7 +10,7 @@
 
 ## 先看结论（2026-12-17）
 
-- **机制与工程完成度可以作为面试材料**：180 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
+- **机制与工程完成度可以作为面试材料**：187 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
 - **真实效果证据仍在补齐**：当前主指标来自确定性回放，只能证明链路正确；真实模型只有 `minimal.diff` 上的单次五组试点（n=1）和 playground 上的一次 pilot（n=1），**不构成质量结论**。
 - 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
@@ -165,8 +165,10 @@ python -m review_runtime.evals.metrics --from-trace traces/
 | A | 3 | 7032 | 1 | 0 | 0 | 1.00 |
 | B | 4 | 9740 | 1 | 0 | 1 | 1.00 |
 | C | 6 | 15678 | 1 | 0 | 0 | 1.00 |
-| D | 12 | 16517 | 1 | 2 | 0 | 1.00 |
+| D | 12 | 16517 | 1 | 2* | 0 | 1.00 |
 | Dprime | 11 | 16755 | 1 | 1 | 1 | 1.00 |
+
+\* 旧聚合口径把去重后残留的孤儿 verdict 也计入；当前 `build_report` 会过滤，按新口径 D 组应为 1。回归见 `tests/test_report.py`。
 
 这是**真实模型在单条合成样例上的单次运行**，不是真实 PR 质量结论，也不能用于证明组间差异。保留它是为了说明多角色、Verifier、预算与恢复链路在真实模型下确实跑通。对应的负结果分析见 [案例 01](docs/case-studies/01-five-group-easy-case.md)。
 
@@ -174,9 +176,11 @@ python -m review_runtime.evals.metrics --from-trace traces/
 
 playground 上的一次真实 B 组运行，7 条 finding 与人工标签全部命中。但标签是作者对照报告整理的，**不是盲标**，所以只能说明报告与标签自洽，不能当独立 recall：
 
-| report | findings | labels | precision | recall | line accuracy | stop |
-|---|---:|---:|---:|---:|---:|---|
-| playground B | 7 | 7 | 100% | 100% | 100% | completed |
+| report | findings | labels | precision | recall | line accuracy | stop | provenance |
+|---|---:|---:|---:|---:|---:|---|---|
+| playground B | 7 | 7 | 100% | 100% | 100% | completed | `legacy_unverified` |
+
+原报告没有记录 model / prompt / git sha；`provenance.json` 已明确标记，当前环境没有真实模型 key，因此没有伪造新报告。有 key 后用 `python scripts/regenerate_pilot.py --force` 重跑，新报告会带完整元数据。
 
 评分命令与限制见 [real_pilot/README.md](review_runtime/evals/real_pilot/README.md)，分析见 [案例 02](docs/case-studies/02-live-pilot.md)。
 
@@ -188,6 +192,8 @@ playground 上的一次真实 B 组运行，7 条 finding 与人工标签全部�
 - `emit_finding` 的 schema 直接给出 category/severity 枚举；`author_role` 与 `step` 由运行时填写，模型传入值被忽略，杜绝角色伪造。
 - 多角色入口明确要求先调用一次 `parse_diff`；审查者 goal 暴露 `available_checkers`，未安装 ruff/bandit 时不再反复调用。
 - `run_static_check` 兼容 ruff 0.17 的 `location.row` 输出结构。
+- 聚合层会按归一化内容去重 `conflicts`；`verify_finding` 对同一 finding 返回首次 verdict；`build_report` 只保留最终 finding 的 verdict，避免去重后残留孤儿 verdict 被重复计数。
+- CLI / runner 生成的报告会带 `metadata`：model、prompt_version、git_sha、diff_sha256、evaluation_mode、generated_at；该字段不进入模型可见 schema，防止模型伪造。
 
 ## 五组对照实验
 

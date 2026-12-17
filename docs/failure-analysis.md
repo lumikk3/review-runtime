@@ -10,7 +10,7 @@
 | 2 | 工具超时/退避耗尽 | `TIMEOUT`、`degraded=true` | `runtime/tools.py`、`tools/*` | 故障矩阵 `static_check_timeout` |
 | 3 | 角色超时导致漏检 | `missing_role`、continued 数下降 | `runtime/roles.py` | 故障矩阵 `role_timeout` |
 | 4 | 行号漂移/标注错位 | IoU 不命中但语义正确 | 数据集 label、diff 版本 | 旧 D 组报告与当前 diff 错配 |
-| 5 | Verifier 误判/重复验证 | confirmed/refuted 与人工判断相反；同 finding 多次 verdict | `tools/findings.py`、聚合 | 五组简单样例 `confirmed=2` |
+| 5 | Verifier 误判/孤儿 verdict | confirmed/refuted 与人工判断相反；去重后仍有旧 finding 的 verdict | `tools/findings.py`、聚合 | D 组 1 finding / 2 confirmed（已修） |
 | 6 | 冲突未去重 | 同一冲突重复出现 | `aggregation/report.py` | pilot 报告两条相同 `hunk_id_mismatch` |
 | 7 | 模型幻觉/证据不实 | evidence 不引用目标行、行号不存在 | prompt、Verifier | `line_drift` 注入场景 |
 | 8 | 解析失败/非法 JSON | `parse_error`、`parse_ok=0` | `runtime/messages.py`、baseline | 故障矩阵 `invalid_json_or_schema` |
@@ -49,17 +49,17 @@
 
 ### 5. Verifier 误判/重复验证
 
-- **识别**：人工确认 finding 正确，但 Verifier `refuted`；或同一 finding 出现多条 verdict。
-- **归因**：三问检查过严/过松；verifier 调用没有按 finding 幂等。
-- **处理**：看 `code_exists`/`trigger_valid`/`fix_safe` 哪一问失败；同 finding 只保留最新或最严格 verdict，并去重。
-- **回归**：给同一 finding 注入两次验证，断言只计一次；构造“代码存在但 evidence 空”的场景。
+- **识别**：人工确认 finding 正确，但 Verifier `refuted`；或去重后一个 finding 仍带多条 verdict。
+- **归因**：三问检查过严/过松；或 `resolve_conflicts` 合并 finding 后，旧 finding id 的 verdict 没有从报告里过滤。
+- **处理**：看 `code_exists`/`trigger_valid`/`fix_safe` 哪一问失败；`verify_finding` 对同一 finding 返回首次 verdict；`build_report` 只保留最终 finding id 的 verdict（已实现）。
+- **回归**：`test_verify_finding_is_idempotent`、`test_report_drops_verdicts_for_deduped_duplicate_findings`。
 
 ### 6. 冲突未去重
 
 - **识别**：`conflicts` 里同一条 note 重复出现，Dashboard 冲突数虚高。
 - **归因**：多轮/多角色各自写冲突，聚合层没按 `(kind, note, finding_id)` 去重。
-- **处理**：聚合时去重；保留首次出现的时间与来源。
-- **回归**：pilot 报告回归测试，断言 7 条 finding 只产生 1 条 `hunk_id_mismatch`。
+- **处理**：聚合时去重；保留首次出现的时间与来源。已在 `publish` 与 `build_report` 双层实现。
+- **回归**：pilot 报告回归测试，断言重复 `hunk_id_mismatch` 只保留 1 条。
 
 ### 7. 模型幻觉/证据不实
 
@@ -117,5 +117,6 @@ diff sha256:
 ## 5. 当前状态
 
 - 故障矩阵 10/10 场景通过，说明恢复路径可运行；
-- 真实 pilot 暴露了 `hunk_id_mismatch` 重复冲突和重复验证两个待修问题；
+- 真实 pilot 暴露的重复冲突、去重后孤儿 verdict 已修并补回归；
+- 原 pilot 缺 model/prompt/git 元数据，已记录 `legacy_unverified` 溯源；有真实模型 key 后重跑，不能伪造；
 - 还没有足量真实 PR 的误报/漏报样本，因此这份文档是归因框架，不是完整统计。

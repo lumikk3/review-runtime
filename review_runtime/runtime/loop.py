@@ -35,6 +35,7 @@ from review_runtime.runtime.context import (
 )
 from review_runtime.runtime.errors import classify, error_result
 from review_runtime.runtime.observability import set_run_context
+from review_runtime.runtime.provenance import report_metadata
 from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.tools import dispatch, schemas_for_role
 from review_runtime.runtime.trace import TraceWriter
@@ -350,9 +351,9 @@ def _emit(trace: TraceWriter, state: RunState, *, input_tokens: int,
     ))
 
 
-async def run_review(diff: str, config: Config, client: LLMClient,
-                     trace: TraceWriter, confirm: str | None = None,
-                     run_id: str | None = None) -> ReviewReport:
+async def _run_review_impl(diff: str, config: Config, client: LLMClient,
+                           trace: TraceWriter, confirm: str | None = None,
+                           run_id: str | None = None) -> ReviewReport:
     run_id = run_id or _run_id(diff, config.group)
     set_run_context(run_id, trace.data_dir)
     experiment = GROUP_CONFIGS[config.group]
@@ -635,3 +636,14 @@ async def run_review(diff: str, config: Config, client: LLMClient,
             return _build_report(state, board, config.group, reason)
 
     return _build_report(state, board, config.group)
+
+
+async def run_review(diff: str, config: Config, client: LLMClient,
+                     trace: TraceWriter, confirm: str | None = None,
+                     run_id: str | None = None) -> ReviewReport:
+    """运行评审并附加可追溯元数据；内部实现保持纯报告构造。"""
+    report = await _run_review_impl(
+        diff, config, client, trace, confirm=confirm, run_id=run_id
+    )
+    report.metadata.update(report_metadata(diff, client, config.group))
+    return report

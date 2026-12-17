@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 Kind = Literal["instruction", "goal", "plan", "observation",
                "thought", "summary", "decision"]
@@ -153,3 +154,5 @@ class ReviewReport(BaseModel):
     conflicts: list[dict]
     stop_reason: str
     metrics: dict[str, float]
+    # 运行时写入的可追溯信息；不进入模型可见的 JSON Schema，避免模型伪造。
+    metadata: SkipJsonSchema[dict[str, Any]] = Field(default_factory=dict)

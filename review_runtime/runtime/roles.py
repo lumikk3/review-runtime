@@ -127,7 +127,10 @@ def publish(board: Blackboard, key: str, value: Any,
         if not duplicate:
             board.verdicts.append(value)
     elif key == "conflict":
-        board.conflicts.append(_conflict_entry(value))
+        entry = _conflict_entry(value)
+        # 同一冲突可能被多个角色/轮次重复写入；报告要保留冲突，但不应重复计数。
+        if entry not in board.conflicts:
+            board.conflicts.append(entry)
     fact = Fact(value=_json_value(value), source=source,
                 confidence=confidence, step=step)
     board.decisions.append("fact:" + json.dumps({

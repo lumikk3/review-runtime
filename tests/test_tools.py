@@ -279,6 +279,29 @@ async def test_emit_finding_schema_error_is_not_dropped(tmp_path) -> None:
     assert board.findings == []
 
 
+async def test_verify_finding_is_idempotent(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+    await dispatch(
+        "orchestrator", "parse_diff",
+        {"diff": FIXTURE.read_text(encoding="utf-8")}, state, board, store,
+    )
+    emitted = await dispatch(
+        "security_auditor", "emit_finding", finding_args(), state, board, store
+    )
+    finding_id = json.loads(emitted.content)["id"]
+
+    first = await dispatch(
+        "verifier", "verify_finding", {"finding_id": finding_id}, state, board, store
+    )
+    second = await dispatch(
+        "verifier", "verify_finding", {"finding_id": finding_id}, state, board, store
+    )
+
+    assert first.ok and second.ok
+    assert json.loads(first.content) == json.loads(second.content)
+    assert len(board.verdicts) == 1
+
+
 async def test_verify_refutes_line_drift_from_original_diff(tmp_path) -> None:
     state, board, store = setup_runtime(tmp_path)
     await dispatch(

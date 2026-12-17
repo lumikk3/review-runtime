@@ -81,6 +81,7 @@ def _score_one(
         "run_id": run_id,
         "group": group,
         "case_id": case["case_id"],
+        "metadata": report.get("metadata", {}),
         "metrics": score_findings(
             report["findings"],
             case["labels"],
@@ -93,9 +94,22 @@ def _markdown(result: dict[str, Any]) -> str:
     lines = [
         f"> {result['warning']}",
         "",
+    ]
+    metadata = result["runs"][0].get("metadata") or {}
+    if metadata:
+        lines.extend([
+            "- model: `{}`".format(metadata.get("model") or "unknown"),
+            "- prompt: `{}`".format(metadata.get("prompt_version") or "unknown"),
+            "- git: `{}`".format(str(metadata.get("git_sha") or "unknown")[:12]),
+            "- mode: `{}`".format(metadata.get("evaluation_mode") or "unknown"),
+            "",
+        ])
+    else:
+        lines.extend(["- provenance: 报告没有 metadata（legacy）", ""])
+    lines.extend([
         "| case | group | findings | labels | matched | precision | recall | line accuracy | FP |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
-    ]
+    ])
     for run in result["runs"]:
         m = run["metrics"]
         lines.append(

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "status": "legacy_unverified",
+  "run_id": "review-c6a83b2e56727d03-b",
+  "group": "B",
+  "report": "report-b.json",
+  "report_sha256": "6d04705c4abcde5d28893b1b70fce59728cd6f78cdfa06afcf6699053050cb0e",
+  "diff": "pr.diff",
+  "diff_sha256": "c6a83b2e56727d030fe132f9a4abfb34e6433ef8cb43498816ef8a00806d1f50",
+  "model": null,
+  "prompt_version": null,
+  "git_sha": null,
+  "generated_at": null,
+  "recorded_at": "2026-12-17T13:42:43+00:00",
+  "reason": "原始报告未记录 model / prompt_version / git_sha；当前环境没有 LLM_API_KEY，未用当前代码重跑。",
+  "labels": "manual_non_blind",
+  "note": "报告 ID 为 h00/h01/h02 属于单角色组按 hunk_id 输出，不是旧代码证据。"
+}

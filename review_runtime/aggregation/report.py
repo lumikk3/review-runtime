@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from review_runtime.config import CONFIDENCE_THRESHOLD, DEDUP_IOU_THRESHOLD
@@ -143,13 +144,43 @@ def render_markdown(report: ReviewReport) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _dedupe_conflicts(items: Sequence[object]) -> list[dict]:
+    """冲突可能重复出现；按归一化后的完整内容去重，保留首次顺序。"""
+    seen: set[str] = set()
+    result: list[dict] = []
+    for item in items:
+        normalized = _as_conflict_dict(item)
+        key = json.dumps(
+            normalized, ensure_ascii=False, sort_keys=True, default=str
+        )
+        if key not in seen:
+            seen.add(key)
+            result.append(normalized)
+    return result
+
+
 def build_report(state: RunState, board: Blackboard,
                  group: str) -> ReviewReport:
     findings, detected_conflicts = resolve_conflicts(board.findings, board.verdicts)
-    conflicts = [_as_conflict_dict(item) for item in board.conflicts]
+    # 去重后，被合并掉的 finding id 不应继续以 verdict 的形式出现在报告里；
+    # 否则一个 finding 会看起来有两条 confirmed，指标也会被孤儿 verdict 污染。
+    finding_ids = {finding.id for finding in findings}
+    verdicts = [
+        verdict for verdict in board.verdicts
+        if verdict.finding_id in finding_ids
+    ]
+    conflicts = _dedupe_conflicts(board.conflicts)
+    seen = {
+        json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)
+        for item in conflicts
+    }
     for item in detected_conflicts:
         normalized = _as_conflict_dict(item)
-        if normalized not in conflicts:
+        key = json.dumps(
+            normalized, ensure_ascii=False, sort_keys=True, default=str
+        )
+        if key not in seen:
+            seen.add(key)
             conflicts.append(normalized)
     intercepted = {
         verdict.finding_id for verdict in board.verdicts
@@ -160,7 +191,7 @@ def build_report(state: RunState, board: Blackboard,
         run_id=state.run_id,
         group=group,
         findings=findings,
-        verdicts=list(board.verdicts),
+        verdicts=verdicts,
         conflicts=conflicts,
         stop_reason=state.stop_reason or "completed",
         metrics={

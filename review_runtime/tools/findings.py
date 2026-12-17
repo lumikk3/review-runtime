@@ -119,6 +119,14 @@ async def verify_finding(finding_id: str, state: RunState,
         return error_result(
             "NOT_FOUND", f"finding_id={finding_id} 不存在", "先确认已提交的 finding id"
         )
+    # 验证是确定性的；同一个 finding 重复调用应返回首次结果，避免重复计费
+    # 或把同一结论写成多条 verdict。真正的相反结论由冲突注入/裁决层保留。
+    existing = next(
+        (item for item in board.verdicts if item.finding_id == finding_id),
+        None,
+    )
+    if existing is not None:
+        return existing
     ref_id = original_diff_ref(board)
     if ref_id is None:
         return error_result(

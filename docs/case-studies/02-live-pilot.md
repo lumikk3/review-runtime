@@ -35,15 +35,17 @@
 
 - 这个 diff 很小、问题集中，B 组（预算组）已经足够。
 - 报告中记录了 `hunk_id_mismatch` 冲突：`parse_diff` 与 `list_hunks` 对 hunk 编号/行号的理解不一致。说明工具之间存在契约漂移，运行时把它保留为冲突，而不是静默覆盖。
-- 同一条冲突在 `conflicts` 里出现了两次，聚合层缺少按 `(kind, note, finding_id)` 去重，属于待修问题。
+- 同一条冲突在 `conflicts` 里出现了两次。已在 `publish` 和 `build_report` 两层按归一化内容去重；旧报告保留原样，不重写历史。
+- 报告 ID 为 `h00/h01/h02`，这是组 B（单角色）按 hunk_id 输出，不是旧代码证据。
+- 原报告没有 `model`、`prompt_version`、`git_sha`、`generated_at`；`provenance.json` 已标记为 `legacy_unverified`。当前环境没有 `LLM_API_KEY`，所以没有伪造新报告；有 key 后用 `scripts/regenerate_pilot.py --force` 重跑，新报告会带完整元数据。
 - 标签由作者对照 diff 和报告整理，**不是盲标**；所以 100% 分数只说明“报告与这组标签自洽”，不能当作独立 recall。
 
 ## 5. 改进
 
 1. 给 `parse_diff` 和 `list_hunks` 加同一个 hunk 编号契约测试，消除 `hunk_id_mismatch`。
-2. 聚合层对 `conflicts` 去重。
+2. 聚合层对 `conflicts` 去重（已实现）。
 3. 真实评测时由第二人盲标，或至少先锁标签再看报告。
-4. 把 n=1 的结论写进 README 的限制段，而不是只放 100% 的表。
+4. 有真实模型 key 时重跑 pilot，把 model / prompt / git sha / diff sha 写进报告（脚本已就绪，当前因无 key 未执行）。
 
 ## 6. 不能证明什么
 
