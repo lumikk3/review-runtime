@@ -17,15 +17,15 @@
 - 聚合：冲突去重、Verifier 幂等、过滤去重后孤儿 verdict。
 - 溯源：报告 `metadata`（model/prompt/git/diff/mode）；pilot 增加 `provenance.json` 与重生成脚本。
 - 真实 pilot：第二次 live 运行 9 条 finding、5/7 命中；第一次 blocked 已保留为失败样本。
-- 数据工具：PR 过滤抓取、HTML 回退、标签审计、标注协议与候选工作表。
-- 候选数据：`reports/datasets/flask-12/` 已抓 8 条，待人工标注。
+- 数据工具：PR 过滤抓取、HTML 回退、标签审计、标注协议与候选工作表；`--reviewed` 可按仓库抓人工行内 review 评论并导出线索。
+- 候选数据：`reports/datasets/flask-12/` 已抓 8 条；经查均无行内 review，只适合做负例，不能支撑召回率。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
-| P0 | 先标注 `reports/datasets/flask-12/` 的 8 条候选 | 通过 label_audit 的第一批真实数据 |
+| P0 | 用 `--reviewed` 抓 10 条有人工评论的候选并标注 | 通过 label_audit 的第一批真实数据；评论只作线索 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
 | P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |
 | P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |

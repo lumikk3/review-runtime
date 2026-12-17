@@ -17,6 +17,18 @@ $env:GITHUB_TOKEN = "你的token"
 python scripts/fetch_prs.py --repo pallets/flask --limit 20 --scan 40 --max-lines 120 --out reports/datasets/flask-20
 ```
 
+如果仓库里大量 PR 是无人评论的干净合并，直接随手标只能得到负例。可以只抓有人工行内
+review 评论的 PR；它一次读取仓库最近 100 条评论（`--review-pages` 可加到 200 条），
+比逐个 PR 查详情省配额，但仍然建议设置 token：
+
+```powershell
+python scripts/fetch_prs.py --repo pytest-dev/pytest --limit 10 --reviewed --review-pages 2 --out reports/datasets/pytest-reviewed
+```
+
+它会额外输出 `reviews.json`（结构化评论）和 `review-threads.md`（每条评论的路径、行号、
+diff hunk 与正文）。**评论只是定位线索，不是自动标签**：评论可能只是文档建议、风格意见，
+也可能已经被作者解释或驳回；你仍要对照 diff 判断，再自己填 `labels`。
+
 没有 token、API 被限流时，加 `--source html` 走 GitHub 页面回退；它不消耗 API 配额，但网络不稳定时会跳过个别 PR，属正常现象。
 
 输出：
@@ -27,6 +39,8 @@ reports/datasets/flask-20/
 ├── prs.json         # PR URL / base sha / head sha / license / 改动行数
 ├── labeling.csv     # 进度表
 ├── README.md
+├── reviews.json     # --reviewed 模式：人工行内评论原始数据
+├── review-threads.md# --reviewed 模式：可直接阅读的评论线索
 └── pr-*.diff        # 每个 PR 的 diff
 ```
 

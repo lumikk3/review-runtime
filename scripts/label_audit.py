@@ -42,7 +42,7 @@ def audit(dataset: str | Path) -> dict[str, Any]:
         if not case["is_negative"] and not labels:
             warnings.append(f"{case_id}: 正例没有 labels，是否为负例？")
 
-        seen = Counter()
+        seen: Counter[tuple[str, int, int, str]] = Counter()
         for label in labels:
             key = (
                 label["file"], label["line_start"], label["line_end"],

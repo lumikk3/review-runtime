@@ -870,6 +870,7 @@ def build(out: Path, force: bool) -> dict[str, int]:
         if case.is_negative:
             lines += ["    labels: []", "    is_negative: true"]
         else:
+            assert label is not None
             start, end = label
             lines += [
                 "    labels:",

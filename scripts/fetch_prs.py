@@ -6,12 +6,15 @@
 用法：
     python scripts/fetch_prs.py --repo pallets/flask --limit 30
     GITHUB_TOKEN=... python scripts/fetch_prs.py --repo owner/name --limit 30
+    GITHUB_TOKEN=... python scripts/fetch_prs.py --repo owner/name --reviewed
 
 筛选条件：
     - 已合并；
     - 默认 3-150 行改动（additions + deletions）；
     - 跳过 lock、生成代码、vendor、二进制和纯文档 PR；
     - 输出 prs.json 记录 PR URL / base / head / license，便于溯源。
+    - --reviewed 只保留有人工行内 review 评论的 PR，并输出 review-threads.md；
+      评论只是人工标注线索，不会自动变成 labels。
 """
 
 from __future__ import annotations
@@ -92,7 +95,7 @@ def _request(
 def _merged_prs(
     repo: str, scan_limit: int, token: str | None, since: str | None = None
 ) -> list[dict]:
-    merged = []
+    merged: list[dict] = []
     page = 1
     while len(merged) < scan_limit and page <= 10:
         url = (
@@ -116,6 +119,145 @@ def _merged_prs(
     return merged[:scan_limit]
 
 
+def _pr_detail(repo: str, number: int, token: str | None) -> dict:
+    status, body, _ = _request(
+        f"{API}/repos/{repo}/pulls/{number}",
+        "application/vnd.github+json",
+        token,
+    )
+    if status != 200:
+        raise SystemExit(
+            f"PR #{number} 详情返回 {status}："
+            f"{body[:300].decode('utf-8', 'replace')}"
+        )
+    return json.loads(body)
+
+
+def _repo_review_comments(
+    repo: str, token: str | None, pages: int
+) -> list[dict]:
+    """一次拉取仓库最近的行内 review 评论，避免逐个 PR 查详情。"""
+    comments: list[dict] = []
+    for page in range(1, max(1, pages) + 1):
+        status, body, _ = _request(
+            f"{API}/repos/{repo}/pulls/comments?"
+            f"sort=created&direction=desc&per_page=100&page={page}",
+            "application/vnd.github+json",
+            token,
+        )
+        if status != 200:
+            raise SystemExit(
+                f"仓库 review 评论返回 {status}："
+                f"{body[:300].decode('utf-8', 'replace')}"
+            )
+        payload = json.loads(body)
+        if not payload:
+            break
+        comments.extend(payload)
+        if len(payload) < 100:
+            break
+    return comments
+
+
+def _pr_number_from_url(url: object) -> int | None:
+    tail = str(url or "").rstrip("/").rsplit("/", 1)[-1]
+    return int(tail) if tail.isdigit() else None
+
+
+def _group_review_comments(comments: list[dict]) -> list[dict]:
+    grouped: dict[int, list[dict]] = {}
+    for comment in _human_review_comments(comments):
+        number = _pr_number_from_url(comment.get("pull_request_url"))
+        if number is None:
+            continue
+        grouped.setdefault(number, []).append(comment)
+    ordered = sorted(
+        grouped.items(),
+        key=lambda item: str(item[1][0].get("created_at") or ""),
+        reverse=True,
+    )
+    return [
+        {"number": number, "review_comments": items}
+        for number, items in ordered
+    ]
+
+
+def _human_review_comments(comments: list[dict]) -> list[dict]:
+    """只保留有正文的人类行内评论；机器人评论不算人工标签线索。"""
+    kept = []
+    for comment in comments:
+        user = comment.get("user") or {}
+        login = str(user.get("login") or "")
+        if user.get("type") == "Bot" or login.lower().endswith("[bot]"):
+            continue
+        body = str(comment.get("body") or "").strip()
+        if not body:
+            continue
+        line = comment.get("line")
+        kept.append({
+            "id": comment.get("id"),
+            "path": comment.get("path"),
+            "line": line,
+            "original_line": comment.get("original_line"),
+            "side": comment.get("side"),
+            "line_is_outdated": line is None,
+            "diff_hunk": comment.get("diff_hunk") or "",
+            "body": body,
+            "user": login,
+            "url": comment.get("html_url"),
+            "pull_request_url": comment.get("pull_request_url"),
+            "created_at": comment.get("created_at"),
+            "in_reply_to_id": comment.get("in_reply_to_id"),
+        })
+    return kept
+
+
+def _review_threads_markdown(
+    number: int, pr: dict, comments: list[dict]
+) -> str:
+    lines = [
+        f"## pr-{number} — {pr.get('title', '')}",
+        "",
+        f"- PR: {pr.get('html_url', '')}",
+        f"- 人工行内评论: {len(comments)} 条",
+        "",
+        "> 这些评论只是标注线索，不是自动标签；仍需按 `docs/labeling.md` "
+        "确认是否真的构成问题。",
+        "",
+    ]
+    for index, comment in enumerate(comments, 1):
+        side = comment.get("side") or "UNKNOWN"
+        line = comment.get("line")
+        line_text = f"新文件第 {line} 行" if side == "RIGHT" else (
+            f"旧文件第 {line} 行" if side == "LEFT" else f"行号 {line}"
+        )
+        if comment.get("line_is_outdated"):
+            line_text += f"（已过期，原行号 {comment.get('original_line')}）"
+        lines.extend([
+            f"### {index}. `{comment.get('path')}` · {line_text}",
+            "",
+            f"评论者：{comment.get('user')} · {comment.get('created_at', '')}",
+            "",
+            "```text",
+            comment.get("body", "")[:4000],
+            "```",
+            "",
+        ])
+        hunk = str(comment.get("diff_hunk") or "").strip()
+        if hunk:
+            lines.extend([
+                "<details><summary>评论所在 diff hunk</summary>",
+                "",
+                "```diff",
+                hunk[-3000:],
+                "```",
+                "",
+                "</details>",
+                "",
+            ])
+    return "\n".join(lines)
+
+
 def _parse_repo(value: str) -> str:
     parts = value.split("/")
     if len(parts) != 2 or not all(parts):
@@ -125,7 +267,7 @@ def _parse_repo(value: str) -> str:
 
 def _html_prs(repo: str, scan_limit: int, since: str | None = None) -> list[dict]:
     """API 受限时的回退：解析 GitHub PR 列表页嵌入的 JSON。"""
-    merged = []
+    merged: list[dict] = []
     page = 1
     while len(merged) < scan_limit and page <= 10:
         url = (
@@ -266,10 +408,19 @@ def fetch(
     since: str | None,
     max_diff_bytes: int,
     source: str = "auto",
+    reviewed_only: bool = False,
+    review_pages: int = 2,
 ) -> list[dict]:
     token = os.getenv("GITHUB_TOKEN", "").strip() or None
     diff_source = "api"
-    if source == "html":
+    if reviewed_only and source == "html":
+        raise SystemExit("--reviewed 需要 GitHub API，不能使用 --source html")
+    if reviewed_only:
+        prs = _group_review_comments(
+            _repo_review_comments(repo, token, review_pages)
+        )
+        license_id = _license(repo, token)
+    elif source == "html":
         prs = _html_prs(repo, scan_limit, since)
         license_id = None
         diff_source = "html"
@@ -285,12 +436,22 @@ def fetch(
             license_id = None
             diff_source = "html"
     output.mkdir(parents=True, exist_ok=True)
-    cases = []
+    cases: list[str] = []
     metadata = []
+    reviews: list[dict] = []
     for pr in prs:
         if len(cases) >= limit:
             break
         number = pr["number"]
+        review_comments: list[dict] = []
+        if reviewed_only:
+            review_comments = pr.get("review_comments") or []
+            detail = _pr_detail(repo, number, token)
+            if not detail.get("merged_at"):
+                continue
+            pr = {**pr, **detail}
+            if not review_comments:
+                continue
         try:
             status, diff_bytes = _fetch_diff(repo, number, token, diff_source)
         except RateLimitError:
@@ -326,10 +487,17 @@ def fetch(
             continue
         name = f"pr-{number}.diff"
         (output / name).write_bytes(diff_bytes)
+        review_note = (
+            f"    # 人工行内评论 {len(review_comments)} 条，"
+            "线索见 review-threads.md\n"
+            if review_comments
+            else ""
+        )
         cases.append(
             f"  # {pr.get('html_url', '')} @ {pr['merged_at']}\n"
             f"  - case_id: pr-{number}\n"
             f"    diff_path: {name}\n"
+            f"{review_note}"
             "    labels: []  # TODO: 人工标注 file/line_start/line_end/category/severity\n"
             "    is_negative: false\n"
         )
@@ -346,7 +514,15 @@ def fetch(
             "files": files,
             "additions": added,
             "deletions": removed,
+            "review_comment_count": len(review_comments),
         })
+        if review_comments:
+            reviews.append({
+                "case_id": f"pr-{number}",
+                "pr_url": pr.get("html_url"),
+                "title": pr.get("title", ""),
+                "comments": review_comments,
+            })
         print(
             f"[{len(cases)}/{limit}] 已保存 PR #{number} "
             f"({added}+/{removed}-，{pr.get('title', '')[:50]})"
@@ -366,28 +542,58 @@ def fetch(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8", newline="\n",
     )
+    (output / "reviews.json").write_text(
+        json.dumps(reviews, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8", newline="\n",
+    )
+    threads = [
+        "# 人工 review 评论线索",
+        "",
+        "这些评论来自公开 PR，只用于帮助你定位候选问题；"
+        "标签仍必须由你对照 diff 确认。",
+        "",
+    ]
+    by_case = {item["case_id"]: item for item in metadata}
+    for item in reviews:
+        pr = by_case.get(item["case_id"], {})
+        threads.append(
+            _review_threads_markdown(
+                int(item["case_id"].split("-", 1)[1]),
+                {
+                    **pr,
+                    "title": item.get("title", ""),
+                    "html_url": item.get("pr_url", ""),
+                },
+                item["comments"],
+            )
+        )
+    (output / "review-threads.md").write_text(
+        "\n".join(threads) + "\n", encoding="utf-8", newline="\n"
+    )
     with (output / "labeling.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow([
             "case_id", "pr_url", "title", "files", "additions", "deletions",
-            "label_count", "notes",
+            "review_comment_count", "label_count", "notes",
         ])
         for item in metadata:
             writer.writerow([
                 item["case_id"], item["pr_url"] or "", item["title"],
                 "; ".join(item["files"]), item["additions"], item["deletions"],
-                0, "",
+                item["review_comment_count"], 0, "",
             ])
     (output / "README.md").write_text(
         "# 真实 PR 数据集\n\n"
         "1. 逐条阅读 diff，把问题区间填入 `dataset.yaml` 的 `labels`。\n"
         "2. 标注协议见 `docs/labeling.md`；标签必须来自 diff，不要先看模型报告。\n"
-        "3. `category` 只能是 bug/security/performance/style。\n"
-        "4. `severity` 只能是 blocker/major/minor/nit。\n"
-        "5. 没有问题的 PR 设为 `is_negative: true` 且 `labels: []`。\n"
-        "6. 标完运行 `python scripts/label_audit.py --dataset "
+        "3. 如果目录里有 `review-threads.md`，它只是公开 PR 的人工评论线索，"
+        "不是自动标签；仍要自己确认。\n"
+        "4. `category` 只能是 bug/security/performance/style。\n"
+        "5. `severity` 只能是 blocker/major/minor/nit。\n"
+        "6. 没有问题的 PR 设为 `is_negative: true` 且 `labels: []`。\n"
+        "7. 标完运行 `python scripts/label_audit.py --dataset "
         f"{output / 'dataset.yaml'}`。\n"
-        "7. 校验通过后再跑 `python scripts/evaluate.py --dataset "
+        "8. 校验通过后再跑 `python scripts/evaluate.py --dataset "
         f"{output / 'dataset.yaml'} --baseline --repeats 3`。\n",
         encoding="utf-8", newline="\n",
     )
@@ -411,6 +617,14 @@ def main() -> None:
         help="auto 先走 API，受限时回退 HTML；html 不消耗 API 配额",
     )
     parser.add_argument(
+        "--reviewed", action="store_true",
+        help="只保留有人工行内 review 评论的 PR；需要 GITHUB_TOKEN",
+    )
+    parser.add_argument(
+        "--review-pages", type=int, default=2,
+        help="--reviewed 时最多拉取多少页评论（每页 100 条）",
+    )
+    parser.add_argument(
         "--out",
         help="输出目录；默认 reports/datasets/<owner>-<repo>",
     )
@@ -426,6 +640,8 @@ def main() -> None:
             since=args.since,
             max_diff_bytes=args.max_diff_bytes,
             source=args.source,
+            reviewed_only=args.reviewed,
+            review_pages=args.review_pages,
         )
     except RateLimitError as exc:
         raise SystemExit(str(exc)) from exc

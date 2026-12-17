@@ -118,6 +118,13 @@ python scripts/fetch_prs.py --repo owner/name --limit 30
 # 生成 reports/datasets/owner-name/dataset.yaml + diff 文件；labels 必须人工标注
 ```
 
+如果默认抓到的都是干净合并 PR，可以只抓有人工行内 review 评论的候选（需要 `GITHUB_TOKEN`）：
+
+```bash
+python scripts/fetch_prs.py --repo owner/name --reviewed --limit 10 --review-pages 2
+# 额外生成 reviews.json / review-threads.md；评论只是标注线索，不是自动标签
+```
+
 标注协议见 [docs/labeling.md](docs/labeling.md)。标完先审计，再冻结数据：
 
 ```powershell
