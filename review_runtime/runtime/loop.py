@@ -357,6 +357,12 @@ async def _run_review_impl(diff: str, config: Config, client: LLMClient,
     run_id = run_id or _run_id(diff, config.group)
     set_run_context(run_id, trace.data_dir)
     experiment = GROUP_CONFIGS[config.group]
+    group_budget = int(experiment.get("token_budget") or 0)
+    token_budget = max(config.token_budget, group_budget)
+    if experiment["multi_role"]:
+        max_steps = int(experiment.get("max_steps") or MAX_STEPS_PER_ROLE)
+    else:
+        max_steps = config.max_steps
     resumed = True
     try:
         state, board = trace.resume(run_id)
@@ -365,13 +371,12 @@ async def _run_review_impl(diff: str, config: Config, client: LLMClient,
         state = RunState(
             run_id=run_id,
             phase="PLAN",
-            max_steps=(
-                min(config.max_steps, MAX_STEPS_PER_ROLE)
-                if experiment["multi_role"] else config.max_steps
-            ),
-            token_budget=config.token_budget,
+            max_steps=max_steps,
+            token_budget=token_budget,
         )
         board = Blackboard()
+    state.token_budget = max(state.token_budget, token_budget)
+    state.max_steps = max(state.max_steps, max_steps)
     store = ContentStore(trace.data_dir / "content.sqlite3")
     if state.original_diff_ref is None:
         state.original_diff_ref = store.put(diff)

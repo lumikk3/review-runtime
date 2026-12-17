@@ -49,7 +49,10 @@ def test_group_configs_change_only_the_declared_variable() -> None:
     assert GROUP_CONFIGS["C"]["self_review_rounds"] == 2
     assert GROUP_CONFIGS["D"]["multi_role"] is True
     assert GROUP_CONFIGS["D"]["verifier_independent"] is True
+    assert GROUP_CONFIGS["D"]["token_budget"] == 160_000
+    assert GROUP_CONFIGS["D"]["max_steps"] == 40
     assert GROUP_CONFIGS["Dprime"]["verifier_independent"] is False
+    assert GROUP_CONFIGS["Dprime"]["token_budget"] == 160_000
 
 
 def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
