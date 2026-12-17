@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from review_runtime.config import RESULT_TRUNCATE_TOKENS
+from review_runtime.config import MAX_RESULT_CHARS, RESULT_TRUNCATE_TOKENS
 from review_runtime.models import Blackboard, RunState, ToolResult, ToolSpec
 from review_runtime.runtime.context import count_tokens
 from review_runtime.runtime.errors import error_result
@@ -92,23 +92,24 @@ def pack_result(raw: Any, store: ContentStore) -> ToolResult:
         error = None
 
     full_size = len(content)
-    if count_tokens(content) <= RESULT_TRUNCATE_TOKENS:
+    window = content[:MAX_RESULT_CHARS]
+    if full_size <= MAX_RESULT_CHARS and count_tokens(window) <= RESULT_TRUNCATE_TOKENS:
         return ToolResult(ok=True, content=content, full_size=full_size, error=error)
 
     ref_id = store.put(content)
     suffix = f"\n完整内容 {full_size} 字符，可用 fetch_original 查看（ref_id={ref_id}）"
     token_limit = RESULT_TRUNCATE_TOKENS - count_tokens(suffix)
     low = 0
-    high = len(content)
+    high = len(window)
     while low < high:
         middle = (low + high + 1) // 2
-        if count_tokens(content[:middle]) <= token_limit:
+        if count_tokens(window[:middle]) <= token_limit:
             low = middle
         else:
             high = middle - 1
     return ToolResult(
         ok=True,
-        content=content[:low] + suffix,
+        content=window[:low] + suffix,
         truncated=True,
         full_size=full_size,
         ref_id=ref_id,

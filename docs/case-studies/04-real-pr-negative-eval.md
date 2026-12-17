@@ -65,8 +65,10 @@ style/minor 明确排除，要么把这类真实建议补进标签，不能事�
   1 条 bug major、1 条 bug minor、1 条 bug nit。bug major 指向
   `should_ignore_error: None = None` 的兼容性，是否成立仍需人工判断；
 - B 组在 `pr-6176` 完成过一次，报告 4 条 finding，全部是 style/nit，
-  例如函数内 `import warnings`、类型注解不一致；之后 B 进程内存涨到 4.4GB，
-  被手动停止，因此没有完整 B 组结果。
+  例如函数内 `import warnings`、类型注解不一致；之后观察到过一个 4.4GB 的
+  Python 进程，但单条 D 复现是 127MB，同一 B case 连跑 3 次是 121MB，
+  没有随 trial 增长，不能归因到 runtime。工具结果仍加了 32k 字符的
+  token 化窗口上限，避免超大输出把编码缓冲区撑爆。
 
 ## 这组数据能说明什么
 
@@ -81,6 +83,6 @@ style/minor 明确排除，要么把这类真实建议补进标签，不能事�
 ## 下一步
 
 - 3 条小样本已完成：3/3 completed，平均 122.6k token/PR；下一步再决定是否扩到 8 条和重复 3 次；
-- 给 B 组加内存与消息长度上限，定位 4.4GB 的来源；
+- 4.4GB 内存进程未复现（单条 120–127MB），保留工具结果上限与外部监控，不把它写成 runtime 泄漏；
 - 评测指标增加 `completion_rate`，并把未完成运行从质量均值中排除；
 - 需要真实召回率时，继续找人工确认的正例，或明确使用注入缺陷集，不能混报。

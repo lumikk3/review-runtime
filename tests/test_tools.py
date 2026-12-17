@@ -5,6 +5,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 import review_runtime.tools  # noqa: F401
+from review_runtime.config import MAX_RESULT_CHARS
 from review_runtime.models import Blackboard, Hunk, RunState, ToolSpec
 from review_runtime.runtime.context import count_tokens
 from review_runtime.runtime.store import ContentStore
@@ -247,6 +248,18 @@ def test_pack_result_truncates_and_fetches_original(tmp_path) -> None:
     assert result.ref_id is not None
     assert count_tokens(result.content) <= 2000
     assert "可用 fetch_original 查看" in result.content
+    assert store.get(result.ref_id) == original
+
+
+def test_pack_result_caps_tokenization_window(tmp_path) -> None:
+    store = ContentStore(tmp_path / "db")
+    original = "x" * 2_000_000
+    result = pack_result(original, store)
+
+    assert result.truncated is True
+    assert result.full_size == len(original)
+    assert result.ref_id is not None
+    assert len(result.content) < MAX_RESULT_CHARS
     assert store.get(result.ref_id) == original
 
 
