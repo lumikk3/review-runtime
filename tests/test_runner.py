@@ -57,6 +57,7 @@ def test_group_configs_change_only_the_declared_variable() -> None:
     assert GROUP_CONFIGS["Dprecision"]["verifier_independent"] is True
     assert GROUP_CONFIGS["Dprecision"]["precision_mode"] is True
     assert GROUP_CONFIGS["Dprecision"]["test_auditor"] is True
+    assert GROUP_CONFIGS["Dprecision"]["test_auditor_token_budget"] == 40_000
 
 
 def test_disk_cache_client_exposes_model(tmp_path) -> None:

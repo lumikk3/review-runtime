@@ -16,25 +16,24 @@ powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 
 演示时第一句话必须是：“这是回放，用来展示运行时机制，不是效果结论。” 否则面试官会误以为这是真实模型效果。
 
-## 0.1 真实结果 Demo（需要本地已有评测输出）
+## 0.1 真实结果 Demo（仓库自带一条）
 
-如果已经跑过 `scripts/evaluate.py`，可以直接从真实运行启动 Dashboard：
+仓库自带 `examples/real-pr-run/`，所以新克隆的环境也能直接启动真实运行：
 
 ```powershell
 python scripts/demo_real.py --list
 python scripts/demo_real.py
 ```
 
-脚本只扫描 `reports/eval-*/reports/*.json`，挑一条 `live` / `live_labeled`、已完成的
-真实运行；默认优先选择带 test_auditor 命中（`test-param-redundant`）的 Dprecision case。
-它会打印 run_id、模型、prompt 版本和深链，然后启动只读控制台。没有真实结果时直接报错，
-不会用回放冒充。
+脚本扫描 `examples/*/reports/*.json` 和本地 `reports/eval-*/reports/*.json`，挑一条
+`live` / `live_labeled`、已完成的真实运行；默认优先选择带 test_auditor 命中
+（`test-param-redundant`）的 Dprecision case。它会打印 run_id、模型、prompt 版本和深链，
+然后启动只读控制台。仓库自带的 case 是 `review-67e9f9e16aa24965-dprecision`
+（`pr-1349-ipv6`）：test_auditor 找到测试参数化标签，同时报告里有未命中的噪音，适合讲
+“成功与代价”。它没有密钥和私有数据，但仍只是单 case 演示，不是统计结论。
 
 演示时第一句话改成：“这是真实模型在公开 PR 上的单次运行；它能说明链路和输出形态，
 但单次、18 case 的样本量不足以证明稳定增益。”
-
-当前本地推荐 case：`review-67e9f9e16aa24965-dprecision`（`pr-1349-ipv6`），
-test_auditor 找到测试参数化标签，同时报告里还有未命中的噪音，适合讲“成功与代价”。
 
 ## 1. 本地 Dashboard
 

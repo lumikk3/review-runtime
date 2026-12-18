@@ -10,7 +10,7 @@
 
 ## 先看结论（2026-12-18）
 
-- **机制与工程完成度可以作为面试材料**：211 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
+- **机制与工程完成度可以作为面试材料**：214 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
 - **真实效果证据开始有 pilot，但仍不够**：确定性回放只证明链路正确；真实模型目前有 `minimal.diff` 五组单次试点、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot（8/8 完成、17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major）。n=8、单次、无 baseline，只能作为误报线索，不能当召回率或幻觉率。负例索引见 [manifest](docs/eval-artifacts/real-pr-8/manifest.json)；正例已按评论时 commit 生成 10 条核心 bug/performance + 6 条风格标签，全部由项目作者逐条人工确认（`confirmed_by_human`）；与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结数据集，core smoke 在 300k / 48 步下 5/5 完成，但 recall 0.4、precision 0.107：多条 finding 与标签同区域却类别/行范围不一致，且存在未标注的真实问题，不能当效果结论，见 [案例 05](docs/case-studies/05-real-pr-source-selection.md)。
 - 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 已有 10 条正例 + 8 条负例。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格；下方是 formal-v2 的单次结果，不是重复实验。
 - **精度消融只解决了一部分问题**：Dprecision 去掉 style、合并同区 security 重复判断并增加 test_auditor 后，precision / FP / 负例静默相对 D 显著改善，但与 baseline 的差距只是不再显著；recall 区间仍跨 0 / 触及 0，17/18 完成，token 是 baseline 的 10 倍，仍不能宣称整体更好，见 [案例 08](docs/case-studies/08-dprecision-ablation.md)。
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 
 脚本会跑一次离线回放评审并启动 Dashboard。第一句话必须说明：**这是回放，用来展示运行时机制，不是效果结论。**
 
-如果本地已经跑过真实评测，可以改用真实结果 Demo：
+如果本地已经跑过真实评测，可以改用真实结果 Demo（仓库也自带一条 `examples/real-pr-run/`，新克隆可直接跑）：
 
 ```powershell
 python scripts/demo_real.py --list
@@ -374,7 +374,7 @@ review_runtime/
 
 - 真实 PR 样本量与人工标注仍是最大限制；当前有 10 条已人工确认的真实正例、8 条真实负例和 42 条受控注入数据。已在 18 case formal-v2 上跑单次 baseline + D + Dprecision，但没有重复、Dprime 与 A/B/C 同批对比；D 的 recall 增益区间跨 0，Dprecision 的 recall 区间也跨 0 或触及 0，不能宣称稳定提升。
 - D 单次平均 114.7k token/case，是 baseline 的 8.64 倍；57 条 finding 中 30 条 style、9 条 security、14 条 bug，8 条负例中只有 1 条保持静默。当前瓶颈是精度、误报与成本，不是完成率。
-- Dprecision 消融把 style 降到 0、precision/FP/负例静默改善到接近 baseline，但只完成 17/18（`pr-2535` 预算失败），token 是 baseline 的 10 倍，line accuracy 仍低于 baseline；且 baseline/D 与 Dprecision 的 prompt 版本不同，严格消融还需同版本重跑。
+- Dprecision 消融把 style 降到 0、precision/FP/负例静默改善到接近 baseline，但原始单次结果只完成 17/18（`pr-2535` 预算失败），token 是 baseline 的 10 倍，line accuracy 仍低于 baseline；40k test_auditor 软上限已在 `pr-2535` 单 case 验证修复，完整重跑仍未做；且 baseline/D 与 Dprecision 的 prompt 版本不同，严格消融还需同版本重跑。
 - 多角色是受控工作流，不是完全自主 agent；模型决策点集中在工具选择、finding 内容、自查和 Verifier 三问。
 - 与 LangGraph / CrewAI / AutoGen 只有能力矩阵，没有同数据集实跑数字；不能用它宣称“比框架好”。
 - 成本、延迟与并发尚未做生产级优化；Dashboard、审计与沙箱是单机形态。生产化设计见 [docs/production.md](docs/production.md)，但尚未实现。

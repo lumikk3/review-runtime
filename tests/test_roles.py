@@ -5,17 +5,19 @@ from pathlib import Path
 
 import review_runtime.tools  # noqa: F401
 from review_runtime.aggregation.report import write_report
-from review_runtime.config import GROUP_CONFIGS, Config
+from review_runtime.config import GROUP_CONFIGS, Config, config_for_group
 from review_runtime.llm import LLMResponse, ReplayClient
-from review_runtime.models import Blackboard, Finding, Message
+from review_runtime.models import Blackboard, Finding, Message, RunState
 from review_runtime.runtime.loop import _run_id, run_review
 from review_runtime.runtime.roles import (
     ROLE_SPECS,
+    _run_role,
     publish,
     reviewer_messages,
     run_multi_role,
     verifier_messages,
 )
+from review_runtime.runtime.store import ContentStore
 from review_runtime.runtime.trace import TraceWriter
 
 FIXTURE = Path(__file__).resolve().parents[1] / "review_runtime/evals/fixtures/minimal.diff"
@@ -226,3 +228,38 @@ async def test_d_group_replay_produces_expected_security_report(
     write_report(report, tmp_path / "reports")
     saved = json.loads((tmp_path / "reports" / f"{run_id}.json").read_text(encoding="utf-8"))
     assert saved["run_id"] == run_id
+
+def test_config_for_group_enables_live_features_only() -> None:
+    live = config_for_group("Dprecision", live=True)
+    assert live.precision_mode is True
+    assert live.test_auditor is True
+    assert live.test_auditor_token_budget == 40_000
+    replay = config_for_group("Dprecision", live=False)
+    assert replay.precision_mode is False
+    assert replay.test_auditor is False
+    assert replay.test_auditor_token_budget is None
+
+
+async def test_test_auditor_role_stops_at_its_own_token_budget(tmp_path) -> None:
+    class BudgetClient:
+        calls = 0
+
+        async def generate(self, messages, tools):
+            self.calls += 1
+            return LLMResponse(
+                None, [{"name": "list_hunks", "args": {"hunk_id": "h1"}}], 10, 0
+            )
+
+    client = BudgetClient()
+    trace = TraceWriter(data_dir=tmp_path / "data")
+    board = Blackboard()
+    parent = RunState(run_id="review-budget", phase="PLAN", token_budget=1000)
+    state = await _run_role(
+        "test_auditor", reviewer_messages("test_auditor", FIXTURE.read_text()),
+        client, trace, board, ContentStore(tmp_path / "content.sqlite3"), parent,
+        role_token_budget=25,
+    )
+    assert client.calls == 3
+    assert state.used_tokens == 30
+    assert state.stop_reason is None
+    assert any(item.startswith("role_budget:test_auditor") for item in board.decisions)

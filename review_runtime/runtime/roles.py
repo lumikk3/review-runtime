@@ -236,7 +236,8 @@ def _original_ref(board: Blackboard) -> str | None:
 
 async def _run_role(role: str, messages: list[Message], client: LLMClient,
                     trace: TraceWriter, board: Blackboard, store: ContentStore,
-                    parent: RunState, ledger: list[int] | None = None) -> RunState:
+                    parent: RunState, ledger: list[int] | None = None,
+                    role_token_budget: int | None = None) -> RunState:
     spec = ROLE_SPECS[role]
     state = RunState(
         run_id=parent.run_id,
@@ -248,6 +249,12 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
     for step in range(1, spec.max_steps + 1):
         if ledger is not None and ledger[0] >= parent.token_budget:
             state.stop_reason = "budget_exceeded"
+            break
+        if role_token_budget is not None and state.used_tokens >= role_token_budget:
+            board.decisions.append(
+                f"role_budget:{role}:used={state.used_tokens}:"
+                f"cap={role_token_budget}"
+            )
             break
         state.step = step
         state.phase = "PLAN"
@@ -373,9 +380,13 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
         async with semaphore:
             try:
                 messages = reviewer_messages(role, diff)
+                role_budget = (
+                    config.test_auditor_token_budget
+                    if role == "test_auditor" else None
+                )
                 reviewer_state = await _run_role(
                     role, messages, client, trace, board, store, state,
-                    ledger=ledger,
+                    ledger=ledger, role_token_budget=role_budget,
                 )
                 histories[role] = list(messages)
                 return reviewer_state

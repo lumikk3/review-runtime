@@ -1,0 +1,120 @@
+{
+  "run_id": "review-67e9f9e16aa24965-dprecision",
+  "group": "Dprecision",
+  "findings": [
+    {
+      "id": "5db09dddbab6c125",
+      "file": "tests/models/test_url.py",
+      "line_start": 299,
+      "line_end": 307,
+      "category": "bug",
+      "rule_id": "test-param-redundant",
+      "severity": "minor",
+      "evidence": "@pytest.mark.parametrize(\"url_str\", [\"http://127.0.0.1:1234\", \"http://example.com:1234\", \"http://[::ffff:192.168.0.2]:1234\"]) 与 @pytest.mark.parametrize(\"new_host\", [\"[::ffff:192.168.0.1]\", \"::ffff:192.168.0.1\"]) 组合；但测试体 httpx.URL(url_str).copy_with(host=new_host) 会完全覆盖原 host，且三个 url_str 的端口都是 1234，因此 6 个组合只产生 2 个真正不同的断言结果，三条完全相同的断言（url.host / url.netloc / str(url)）对所有组合一律成立。",
+      "trigger": "组合 url_str=\"http://127.0.0.1:1234\" / \"http://example.com:1234\" / \"http://[::ffff:192.168.0.2]:1234\" × new_host 的每一种搭配都被同一组期望值验证，原 URL 的 host 形态（IPv4 / DNS 名 / 已加括号的 IPv6）在 copy_with(host=...) 后完全不参与断言，因此“从不同原 host 复制后 netloc 重建正确”这一意图并未被真正验证；print 可以通过实现把任何原 host 都丢掉（例如 copy_with 丢失 path/query 或忽略原 port），测试依旧全部通过。",
+      "suggestion": "要么去掉无意义的 url_str 参数化（只保留 new_host 两个值），要么让 url_str 变体真正区分行为：例如覆盖原 URL 无端口（\"http://example.com\"）、带 userinfo（\"http://user:pass@example.com:1234\"）、原 host 已是 IPv6 且带路径/查询（\"http://[::1]:1234/path?q=1\"），并断言 copy_with 后 path/query/userinfo 被保留、port 仍为 1234，这样参数化才命中不同分支。",
+      "confidence": 0.62,
+      "author_role": "test_auditor",
+      "step": 6
+    },
+    {
+      "id": "531c1073a43c5e7a",
+      "file": "tests/models/test_url.py",
+      "line_start": 308,
+      "line_end": 313,
+      "category": "bug",
+      "rule_id": "test-missing-branch",
+      "severity": "nit",
+      "evidence": "test_ipv6_url_copy_with_host 与 test_ipv6_url_from_raw_url 的所有用例都带端口（1234 / 443），_models.py 中 copy_with 的 netloc 构造分支 `kwargs[\"netloc\"] = f\"{host}:{port}\" if port is not None else host` 的无端口分支、以及 host 属性 `return host or \"\"` 的空端口/无端口场景均无新增测试覆盖；docstring 新增的 `httpx.URL(\"https://[::ffff:192.168.0.1]\")` 也只断言 host。",
+      "trigger": "port 为 None 的输入组合（\"https://[::ffff:192.168.0.1]\"、copy_with(host=\"::1\", port=None)）没有任何新增断言语义验证 netloc/str(url)：若实现退化为总是拼接 `f\"{host}:{port}\"`（生成 \"[::…]:None\" 或尾随冒号）或对无端口 IPv6 重复加括号，本次新增测试全部仍通过，回归漏检。",
+      "suggestion": "增加无端口用例并断言完整重建结果，例如：url = httpx.URL(\"https://[::ffff:192.168.0.1]\"); assert url.port is None; assert url.netloc == \"[::ffff:192.168.0.1]\"; assert str(url) == \"https://[::ffff:192.168.0.1]\"，以及 httpx.URL(\"http://example.com:1234\").copy_with(host=\"::ffff:192.168.0.1\", port=None) 后 netloc 无尾随冒号。这样 `if port is not None else host` 两支和加括号逻辑才都被覆盖。",
+      "confidence": 0.55,
+      "author_role": "test_auditor",
+      "step": 6
+    },
+    {
+      "id": "1371796522f6bd64",
+      "file": "httpx/_models.py",
+      "line_start": 200,
+      "line_end": 202,
+      "category": "bug",
+      "rule_id": null,
+      "severity": "nit",
+      "evidence": "host: str = self._uri_reference.host / if host and \":\" in host and host[0] == \"[\": / host = host.lstrip(\"[\").rstrip(\"]\")",
+      "trigger": "去掉括号的条件额外要求 `\":\" in host`，而 h00（raw URL 分支）和 h02（copy_with）只按“是否以 `[` 开头”判断。对于以方括号包裹但不含冒号的 IP-literal（RFC 3986 §3.2.2 允许 IPvFuture，例如 `httpx.URL(\"http://[v1.x]/\")`），`URL.host` 会返回带方括号的 `\"[v1.x]\"`，而 IPv6 场景返回裸地址 `\"::1\"`；同一属性返回值语义不一致，使用 `url.host` 拼接 authority/Host 的调用方会得到 `[[v1.x]]` 之类的双重括号。另外 `lstrip(\"[\")`/`rstrip(\"]\")` 是按字符集合剥离，会剥掉任意数量的括号而不是恰好一对。",
+      "suggestion": "不要用冒号来判定是否需要去括号，直接按前缀判断并只去掉一对方括号：`if host.startswith(\"[\"): host = host[1:-1]`（或 `host.removeprefix` 风格逻辑），并补充 `[v1.x]` 类型的测试用例。",
+      "confidence": 0.55,
+      "author_role": "bug_hunter",
+      "step": 6
+    },
+    {
+      "id": "e668fe2d578b6637",
+      "file": "httpx/_models.py",
+      "line_start": 354,
+      "line_end": 356,
+      "category": "bug",
+      "rule_id": null,
+      "severity": "nit",
+      "evidence": "if host and \":\" in host and host[0] != \"[\": / host = f\"[{host}]\"",
+      "trigger": "`copy_with(host=...)` 用“含 `:` 即为 IPv6”的启发式处理任意 `host` 参数：`httpx.URL(\"http://example.com:1234/\").copy_with(host=\"example.com:8443\")` 会产生 netloc `\"[example.com:8443]:1234\"`，即把带端口的字符串当成 IP-literal 包进方括号，后续解析 netloc 时会得到 InvalidURL 或畸形 URL，而不是给出“host 参数非法”的清晰错误。",
+      "suggestion": "在包方括号前做一次 IP-literal 校验（例如 `ipaddress.IPv6Address` 校验失败则直接抛 `InvalidURL`/`TypeError`，说明 host 不应包含端口），或统一由 URL 解析层处理括号，而不是在 `copy_with` 里用冒号启发式拼接 netloc。",
+      "confidence": 0.4,
+      "author_role": "bug_hunter",
+      "step": 6
+    }
+  ],
+  "verdicts": [
+    {
+      "finding_id": "5db09dddbab6c125",
+      "status": "confirmed",
+      "code_exists": true,
+      "trigger_valid": true,
+      "fix_safe": true,
+      "reason": "finding 行号命中新增代码，evidence 引用了该行标识符，trigger 与 suggestion 完整"
+    },
+    {
+      "finding_id": "531c1073a43c5e7a",
+      "status": "confirmed",
+      "code_exists": true,
+      "trigger_valid": true,
+      "fix_safe": true,
+      "reason": "finding 行号命中新增代码，evidence 引用了该行标识符，trigger 与 suggestion 完整"
+    },
+    {
+      "finding_id": "1371796522f6bd64",
+      "status": "confirmed",
+      "code_exists": true,
+      "trigger_valid": true,
+      "fix_safe": true,
+      "reason": "finding 行号命中新增代码，evidence 引用了该行标识符，trigger 与 suggestion 完整"
+    },
+    {
+      "finding_id": "e668fe2d578b6637",
+      "status": "confirmed",
+      "code_exists": true,
+      "trigger_valid": true,
+      "fix_safe": true,
+      "reason": "finding 行号命中新增代码，evidence 引用了该行标识符，trigger 与 suggestion 完整"
+    }
+  ],
+  "conflicts": [],
+  "stop_reason": "completed",
+  "metrics": {
+    "steps": 26.0,
+    "cumulative_tokens": 163039.0,
+    "context_peak_tokens": 5706.0,
+    "false_positive_intercepted": 0.0
+  },
+  "metadata": {
+    "schema_version": 1,
+    "group": "Dprecision",
+    "diff_sha256": "67e9f9e16aa24965c042023d2c1303297c14ab8882e05459e7edbb662f670b10",
+    "prompt_version": "2026-12-18-r1",
+    "model": "deepseek-v4.1-flash",
+    "evaluation_mode": "live",
+    "generated_at": "2026-12-18T10:13:52+00:00",
+    "git_sha": "c61d9fc7af5c7f9adee2cc61b9015df3fa705f0a",
+    "precision_mode": true,
+    "test_auditor": true
+  }
+}

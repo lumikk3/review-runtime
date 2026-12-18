@@ -19,7 +19,7 @@ from typing import Any
 
 import review_runtime.tools  # noqa: F401
 from review_runtime.aggregation.report import write_report
-from review_runtime.config import GROUP_CONFIGS, PROMPT_VERSION, Config
+from review_runtime.config import GROUP_CONFIGS, PROMPT_VERSION, config_for_group
 from review_runtime.evals.baseline import GROUP as BASELINE_GROUP
 from review_runtime.evals.baseline import oneshot_run_id, run_oneshot
 from review_runtime.evals.metrics import (
@@ -264,21 +264,10 @@ def evaluate(
                 run_oneshot(diff, client, trace, run_id=run_id)
             )
         else:
-            group_config = GROUP_CONFIGS[group]
             report = asyncio.run(
                 run_review(
                     diff,
-                    Config(
-                        group=group,
-                        precision_mode=(
-                            bool(group_config.get("precision_mode"))
-                            and not is_sample
-                        ),
-                        test_auditor=(
-                            bool(group_config.get("test_auditor"))
-                            and not is_sample
-                        ),
-                    ),
+                    config_for_group(group, live=not is_sample),
                     client,
                     trace,
                     run_id=run_id,

@@ -27,6 +27,7 @@
     "max_steps": 48,
     "precision_mode": true,
     "test_auditor": true,
+    "test_auditor_token_budget": null,
     "precision_filter": "drop style findings; merge security findings overlapping a bug finding with IoU > 0.5 when severity is not higher",
     "test_auditor_scope": "tests/ or test_*.py only; category forced to bug; max 8 steps",
     "metric_definition": "three-level recall/precision/line_accuracy; labels and metric unchanged"
@@ -48,6 +49,19 @@
     "test_auditor_tokens": 64230,
     "tokens_without_test_auditor": 249777,
     "note": "The fourth role pushed a case already near the 300k ceiling over budget. The diff contains test changes, so enabling the role only when tests are present would not avoid this failure."
+  },
+  "budget_fix": {
+    "generated_at": "2026-12-19",
+    "run_id": "review-9850545c9e9e5dd0-dprecision",
+    "test_auditor_token_budget": 40000,
+    "test_auditor_used_tokens": 44228,
+    "stop_reason": "completed",
+    "cumulative_tokens": 243976,
+    "steps": 27,
+    "findings": 1,
+    "recall": 0.0,
+    "precision": 0.0,
+    "note": "Single-case verification only. The budget failure is fixed; the remaining finding is security/minor at _auth.py:158-163 while the label is bug/minor, so this case is still a category miss."
   },
   "metrics": {
     "recall": {

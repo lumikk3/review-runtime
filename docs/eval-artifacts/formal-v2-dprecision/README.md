@@ -53,3 +53,9 @@ line accuracy 12/17/13，token 与完成率 18。
 同批数据；部分非命中 finding 可能是真实但未标注的问题；`cost_usd` 为空；p95 是单步延迟。
 
 详细分析见 [案例 08](../../case-studies/08-dprecision-ablation.md)。
+
+后续修复（2026-12-19）：给 test_auditor 增加 40k token 软上限后，单 case 重跑
+`pr-2535` 以 243,976 token、27 步完成，不再 `budget_exceeded`；test_auditor 在
+44,228 token 时触发软上限。它仍只输出 1 条 security/minor finding（标签是 bug/minor），
+所以这个 case 的召回/精度仍是 0；修复解决的是完成率，不是类别判断。完整 18 case
+尚未重跑。复现记录见 [budget-fix.md](budget-fix.md)。

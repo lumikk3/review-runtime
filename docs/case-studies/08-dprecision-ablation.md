@@ -13,7 +13,7 @@
   - `precision_mode`：报告前丢弃 `style` category；security 与同区 bug 的 IoU > 0.5 且
     security 严重度不高于 bug 时，合并 security 重复判断；
   - `test_auditor`：新增第 4 个审查角色，只允许审查 `tests/` / `test_*.py`，finding 的
-    category 强制为 `bug`，最多 8 步；
+    category 强制为 `bug`，最多 8 步；本次运行后又加了 40k token 软上限；
   - 过滤在 Verifier 前和冲突处理后再各执行一次，丢弃数量写入 trace decisions。
 - 标签、指标口径、模型温度均未改。
 
@@ -118,6 +118,12 @@ case 越过了预算。该 case 的 diff 确实包含测试改动，因此“只
 test_auditor”这一条件过滤救不了它；更合适的修复是给 test_auditor 单独的角色 token 预算，
 或降低其步数上限，而不是简单抬高全局预算。
 
+后续修复（2026-12-19）：给 test_auditor 设 40k token 软上限后，单 case 重跑
+`pr-2535` 以 243,976 token、27 步 `completed`，不再预算失败；test_auditor 实际在
+44,228 token 时触发软上限（允许当前步骤完成后再停）。它仍只输出 1 条
+security/minor finding（标签是 bug/minor），召回和精度仍是 0；修复解决的是完成率，
+不是类别判断。完整 18 case 尚未重跑。
+
 成本汇总：
 
 - Dprecision 总 token 2,393,188，D 为 2,065,301，增加 15.9%；
@@ -147,7 +153,8 @@ test_auditor”这一条件过滤救不了它；更合适的修复是给 test_au
 
 1. 在同一 `PROMPT_VERSION` 下重跑 baseline + D，消除版本差异，再判断 Dprecision 的真实
    配对增益；这需要额外约 230 万 token；
-2. 给 test_auditor 增加角色级 token 预算或更低步数上限，修复 `pr-2535` 的预算失败；
+2. 已给 test_auditor 增加 40k 角色级软上限，并完成 `pr-2535` 单 case 验证；还需重跑
+   完整 Dprecision 确认其他 case 的召回不降；
 3. 在修复后跑 Dprecision 重复实验（至少 3 次），报告完成率、均值与区间，而不是继续扩大
    case 数掩盖单次波动；
 4. 如果 precision 和负例静默稳定接近 baseline，且 recall 不降，再做 Dprime 与 A/B/C 的

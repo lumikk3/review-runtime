@@ -386,6 +386,7 @@ async def _run_review_impl(diff: str, config: Config, client: LLMClient,
         state.metadata.update(report_metadata(diff, client, config.group))
     state.metadata["precision_mode"] = config.precision_mode
     state.metadata["test_auditor"] = config.test_auditor
+    state.metadata["test_auditor_token_budget"] = config.test_auditor_token_budget
     messages = _initial_messages(diff, board, resumed)
     if experiment["multi_role"]:
         from review_runtime.runtime.roles import reviewer_messages

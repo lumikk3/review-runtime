@@ -32,6 +32,8 @@ PINNED_KINDS = frozenset({"instruction", "goal", "decision", "summary"})
 
 MAX_STEPS_PER_ROLE = 8
 VERIFIER_MAX_STEPS = 4
+# 软上限：允许当前步骤完成后再停，避免截断已经开始的工具调用。
+TEST_AUDITOR_TOKEN_BUDGET = 40_000
 
 SANDBOX_TIMEOUT_S = 60.0
 SANDBOX_IMAGE = "review-runtime-sandbox:py312"
@@ -48,6 +50,7 @@ class Config:
     llm_model: str = "gpt-4o-mini"
     precision_mode: bool = False
     test_auditor: bool = False
+    test_auditor_token_budget: int | None = None
 
 
 GROUP_CONFIGS: dict[str, dict[str, bool | int | None]] = {
@@ -79,5 +82,20 @@ GROUP_CONFIGS: dict[str, dict[str, bool | int | None]] = {
         "self_review_rounds": 0, "verifier_independent": True,
         "token_budget": 300_000, "max_steps": 48,
         "precision_mode": True, "test_auditor": True,
+        "test_auditor_token_budget": TEST_AUDITOR_TOKEN_BUDGET,
     },
 }
+
+
+def config_for_group(group: str, *, live: bool = True) -> Config:
+    """按 GROUP_CONFIGS 构造运行配置；回放模式不启用 live 专属能力。"""
+    values = GROUP_CONFIGS[group]
+    role_budget = values.get("test_auditor_token_budget")
+    return Config(
+        group=group,
+        precision_mode=bool(values.get("precision_mode")) and live,
+        test_auditor=bool(values.get("test_auditor")) and live,
+        test_auditor_token_budget=(
+            int(role_budget) if role_budget is not None and live else None
+        ),
+    )

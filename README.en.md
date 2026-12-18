@@ -8,7 +8,7 @@ This is a runtime, not a prompt wrapper. The review use case is the workload tha
 
 ## Status (2026-12-18)
 
-- Engineering is interview-ready: 211 tests, Python 3.11/3.12 CI, ruff + mypy + coverage gates, Docker sandbox, MCP/A2A, dashboard, replay and audit.
+- Engineering is interview-ready: 214 tests, Python 3.11/3.12 CI, ruff + mypy + coverage gates, Docker sandbox, MCP/A2A, dashboard, replay and audit.
 - Real-effect evidence now includes a frozen 18-case real-PR set (10 positive + 8 negative), a single baseline + D run, and a single Dprecision ablation. Replay still only proves the pipeline, not model quality.
 - `scripts/evaluate.py` provides a one-shot baseline, repeated runs, bootstrap 95% confidence intervals, paired comparisons, and explicit per-model pricing. The results below are single-repeat and are not stable between-group gains.
 - A runnable LangGraph multi-role implementation now exists in `benchmarks/langgraph_multi_role.py`; its `pr-153` single-case pilot found the label with 41k tokens but emitted 7 false positives. See [case 09](docs/case-studies/09-langgraph-pilot.md). The full 18-case comparison has not been run.

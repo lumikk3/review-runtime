@@ -11,7 +11,7 @@ from typing import Any
 
 import review_runtime.tools  # noqa: F401
 from review_runtime.aggregation.report import write_report
-from review_runtime.config import GROUP_CONFIGS, PROMPT_VERSION, Config
+from review_runtime.config import GROUP_CONFIGS, PROMPT_VERSION, config_for_group
 from review_runtime.evals.metrics import (
     SAMPLE_WARNING,
     attach_run_snapshot,
@@ -279,21 +279,10 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
                     run_id, data_dir=data_dir, trace_dir=traces
                 )
             client = DiskCachingClient(base_client, data_dir / "llm_cache")
-            group_config = GROUP_CONFIGS[group]
             report = asyncio.run(
                 run_review(
                     diff,
-                    Config(
-                        group=group,
-                        precision_mode=(
-                            bool(group_config.get("precision_mode"))
-                            and not is_sample
-                        ),
-                        test_auditor=(
-                            bool(group_config.get("test_auditor"))
-                            and not is_sample
-                        ),
-                    ),
+                    config_for_group(group, live=not is_sample),
                     client,
                     trace,
                 )

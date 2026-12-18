@@ -1,7 +1,8 @@
 """用本地真实评测结果启动 Dashboard 演示。
 
-它不产生新的模型调用，只从 `reports/eval-*/reports/*.json` 里挑一条
-`live` / `live_labeled` 且已完成的运行，打印深链并启动只读控制台。
+它不产生新的模型调用，只从 `reports/eval-*/reports/*.json` 或
+`examples/*/reports/*.json` 里挑一条 `live` / `live_labeled` 且已完成的运行，
+打印深链并启动只读控制台。
 没有真实结果时明确报错，不拿回放冒充。
 """
 
@@ -18,7 +19,16 @@ from typing import Any
 
 def _real_runs(root: Path) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
-    for path in sorted(root.glob("reports/eval-*/reports/*.json")):
+    paths = [
+        (path, root)
+        for path in root.glob("reports/eval-*/reports/*.json")
+    ]
+    paths.extend(
+        (path, example)
+        for example in root.glob("examples/*")
+        for path in example.glob("reports/*.json")
+    )
+    for path, dashboard_root in sorted(paths):
         try:
             report = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -36,6 +46,7 @@ def _real_runs(root: Path) -> list[dict[str, Any]]:
             "run_id": run_id,
             "group": report.get("group"),
             "report": path,
+            "dashboard_root": dashboard_root,
             "findings": len(findings),
             "model": metadata.get("model"),
             "prompt_version": metadata.get("prompt_version"),
@@ -86,7 +97,8 @@ def main() -> None:
         for run in runs:
             print(
                 f"{run['run_id']}  group={run['group']} findings={run['findings']} "
-                f"test_auditor={run['test_auditor_findings']}  {run['report']}"
+                f"test_auditor={run['test_auditor_findings']}  {run['report']} "
+                f"(root={run['dashboard_root']})"
             )
         return
     selected = _pick(runs, args.run)
@@ -97,10 +109,12 @@ def main() -> None:
     print("真实运行（不是回放）：")
     for key in ("run_id", "group", "model", "prompt_version", "findings", "report"):
         print(f"  {key}: {selected[key]}")
+    print(f"  dashboard root: {selected['dashboard_root']}")
     print(f"\nDashboard: {url}")
     command = [
         sys.executable, "-m", "review_runtime.dashboard", "serve",
-        "--root", str(root), "--host", args.host, "--port", str(args.port),
+        "--root", str(selected["dashboard_root"]), "--host", args.host,
+        "--port", str(args.port),
         "--no-open",
     ]
     process = subprocess.Popen(command)

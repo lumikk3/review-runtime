@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import shutil
 import sys
 from dataclasses import asdict
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import review_runtime.tools  # noqa: F401
 from review_runtime.aggregation.report import build_report, write_report
-from review_runtime.config import Config
+from review_runtime.config import config_for_group
 from review_runtime.llm import create_client
 from review_runtime.runtime.loop import (
     _run_id,
@@ -36,7 +37,7 @@ def _parser() -> argparse.ArgumentParser:
 
     review = commands.add_parser("review", help="运行一次代码评审")
     review.add_argument("--diff", required=True)
-    review.add_argument("--group", choices=("A", "B", "C", "D", "Dprime"), default="A")
+    review.add_argument("--group", choices=("A", "B", "C", "D", "Dprime", "Dprecision"), default="A")
     review.add_argument(
         "--confirm", metavar="TOKEN",
         help="确认一次待人工审批的写操作；TOKEN 来自上次运行输出的一次性令牌",
@@ -49,7 +50,7 @@ def _parser() -> argparse.ArgumentParser:
 
     report = commands.add_parser("report", help="从 trace 检查点重建报告")
     report.add_argument("--run-id", required=True)
-    report.add_argument("--group", choices=("A", "B", "C", "D", "Dprime"), default="A")
+    report.add_argument("--group", choices=("A", "B", "C", "D", "Dprime", "Dprecision"), default="A")
     report.add_argument("--data-dir")
     return parser
 
@@ -64,7 +65,9 @@ def main() -> None:
         diff = _diff_path(args.diff).read_text(encoding="utf-8")
         run_id = _run_id(diff, args.group)
         client = create_client(run_id, data_dir=trace.data_dir)
-        config = Config(group=args.group)
+        config = config_for_group(
+            args.group, live=bool(os.getenv("LLM_API_KEY", "").strip())
+        )
         report = asyncio.run(
             run_review(diff, config, client, trace, confirm=args.confirm)
         )
