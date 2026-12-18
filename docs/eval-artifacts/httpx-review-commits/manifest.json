@@ -10,7 +10,7 @@
   "cases_selected": 11,
   "core": {
     "dataset": "dataset.core.yaml",
-    "dataset_sha256": "46a05d2c9b41a52d1f1a1af08786ceb53d16961d5764fb215c1323c6a6dd2487",
+    "dataset_sha256": "0497285953e01f14dd81573136710abccc7093b2744dc8ae2a3ceee00a2c1986",
     "cases": 5,
     "labels": 5,
     "categories": [
@@ -20,7 +20,7 @@
   },
   "style": {
     "dataset": "dataset.style.yaml",
-    "dataset_sha256": "89d4ec8145475e7aa1674a78c96df439ca538a58aadc5412a0c6d780aa98a0a0",
+    "dataset_sha256": "58bf3d9bed962725566f2ef87b6dd57842f64944f60d78e94065f58b71105836",
     "cases": 6,
     "labels": 6,
     "categories": [
@@ -43,7 +43,7 @@
       "severity": "minor",
       "comment_excerpt": "Why do we still need these 2 lines? As I see it .receive_event will process all write operations inside itself, which means that message about increasing the size of the window will be included in the sending payload. So if the stream is open, then the data will definitely be sent there or even earl",
       "rationale": "作者明确确认两行写操作多余并删除；属于真实冗余 I/O",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-1349-test-param-http",
@@ -60,7 +60,7 @@
       "severity": "minor",
       "comment_excerpt": "The test with this parameter doesn't make sense. Suggested change",
       "rationale": "reviewer 指出该 IPv4 测试参数没有意义，属于测试有效性缺陷",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-1349-test-param-ipv6",
@@ -77,7 +77,7 @@
       "severity": "minor",
       "comment_excerpt": "Change this host as the above Suggested change",
       "rationale": "reviewer 要求修正 IPv6 测试 host，属于测试数据缺陷",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-1469-default-port",
@@ -94,7 +94,7 @@
       "severity": "major",
       "comment_excerpt": "I believe we need to handle HTTP (80) vs HTTPS (443). So let's properly compute the default port separately higher up this method…? if port is None : port = { b\"http\" : 80 , b\"https\" : 443 }[ scheme ]",
       "rationale": "HTTP 80 与 HTTPS 443 默认端口未区分，属于明确行为错误",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-2423-performance",
@@ -111,7 +111,7 @@
       "severity": "minor",
       "comment_excerpt": "Please correct me if I'm wrong, but it seems like if we do the following: for i in range ( N ): decoder . decode ( \"a\" )",
       "rationale": "reviewer 用 10 万次 decode 证明二次复杂度，作者确认并重写",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-153-test-group",
@@ -128,7 +128,7 @@
       "severity": "nit",
       "comment_excerpt": "Can we group these two tests together, like other sync/async pairs? Also the convention in this file seems to be test_async_... for the async test cases. :)",
       "rationale": "测试分组与命名约定",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-153-doc-comment",
@@ -145,7 +145,7 @@
       "severity": "nit",
       "comment_excerpt": "Just a comprehension note — I’m wondering why this condition indicates that we should wait for the window to be updated? Is it happening when the max outbound limit is 0? Or when we receive no data? Maybe a link to an appropriate section of the HTTP/2 standard could be useful here. We could also use",
       "rationale": "HTTP/2 window 条件缺少解释",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-780-copy-with",
@@ -162,7 +162,7 @@
       "severity": "minor",
       "comment_excerpt": "Perhaps replace these two lines with ul = url.copy_with(username=None, password=None) ?",
       "rationale": "用 URL.copy_with 简化代理凭据清理",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-995-typo",
@@ -179,7 +179,7 @@
       "severity": "nit",
       "comment_excerpt": "Tiny typo :-) Suggested change",
       "rationale": "测试命名 typo",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-1130-private-attr",
@@ -196,7 +196,7 @@
       "severity": "minor",
       "comment_excerpt": "Where is self._base_url set/created? I see self.base_url on Line 72 , perhaps that should be privatized?",
       "rationale": "base_url 属性应使用私有 _base_url",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-1170-test-name",
@@ -213,7 +213,7 @@
       "severity": "nit",
       "comment_excerpt": "Let's go for test_ignore_transfer_encoding_if_content_length_exists , and include a docstring linking to the issue that this resolves.",
       "rationale": "测试命名与 issue docstring",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     }
   ],
   "excluded_threads": [
@@ -238,11 +238,11 @@
       "reason": "只有 Suggested change，没有正文，无法可靠归类"
     }
   ],
-  "labeling_note": "Candidate labels were semantically reviewed by the assistant and marked confirmed_by_assistant; user spot-check is still recommended before freezing as final human-labeled ground truth.",
-  "evaluation_note": "No model run has been performed on these candidate labels; do not report recall or precision yet.",
+  "labeling_note": "All 11 labels were reviewed against the PR threads and review-time diffs and confirmed by the project author on 2026-12-18 (confirmed_by_human).",
+  "evaluation_note": "A 5-case core smoke has been run (see httpx-core-smoke); this is not yet a baseline/repeats evaluation.",
   "confirmation": {
     "reviewed_at": "2026-12-18",
-    "mode": "assistant_semantic_review",
+    "mode": "human_spot_check",
     "confirmed": 11,
     "rejected": 1,
     "rejected_cases": [
@@ -256,6 +256,6 @@
         "reason": "评论只是询问为什么减 1；-1 是保守帧大小，不能证明是缺陷，后续删除也不等于 bug。"
       }
     ],
-    "note": "Comments are human-origin; category/severity were re-checked against the review-time hunk. User spot-check is still recommended."
+    "note": "The project author confirmed all 11 labels via the spot-check sheet. Comments are human-origin; category/severity were checked against the review-time hunk."
   }
 }

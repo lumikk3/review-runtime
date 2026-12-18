@@ -86,7 +86,7 @@ GitHub API 匿名限额被共享 IP 耗尽后，改用网页完成第一版：
 - `compare/{base}...{commit}.diff` 取评论时 diff；
 - thread 页面取目标行、上下文和评论正文。
 
-17 个 thread 中，12 个能精确满足“目标行文本出现在该 commit 的新增行”；助手语义复核后确认 11 条、剔除 1 条：
+17 个 thread 中，12 个能精确满足“目标行文本出现在该 commit 的新增行”；语义复核后确认 11 条、剔除 1 条：
 
 - 核心 5 个 case / 5 条标签（bug/performance）：
   `pr-153` 冗余写、`pr-1349` 两个测试参数、`pr-1469` 默认端口、
@@ -103,9 +103,10 @@ GitHub API 匿名限额被共享 IP 耗尽后，改用网页完成第一版：
 - 1 个只有 `Suggested change`，没有正文，无法可靠归类；
 - 1 个 `pr-153` 帧大小评论只是询问 `-1`，不能证明缺陷，语义复核时剔除。
 
-两份候选 dataset 均通过 `label_audit --strict`，dataset sha256 分别是
-`46a05d2c...`（core）和 `89d4ec81...`（style）。审计只证明行号落在新增行；
-`category/severity` 已做助手语义复核，仍建议人工抽查。
+两份 dataset 均通过 `label_audit --strict`，并由项目作者逐条人工确认
+（`confirmed_by_human`，2026-12-18）；冻结后的 sha256 分别是
+`04972859...`（core）和 `58bf3d9b...`（style）。审计证明行号落在新增行，
+人工确认覆盖评论有效性、`category` 与 `severity`。
 
 ### 路线 B：open PR + changes requested
 
@@ -161,7 +162,4 @@ line_accuracy 仍只有 0.067，说明定位精度确实不够，标签集也可
 
 ## 当前建议
 
-先抽查这 11 条已确认标签，并修正标签/命中口径：当前 smoke 里多条 finding 与标签在同一区域，
-但因为类别或行范围不一致被判漏检；同时存在未标注的真实问题。确认标签前，不要把这个
-recall/precision 当模型效果结论。修好后再补到 10–20 条正例，与 8 条负例合并，冻结
-dataset sha256，最后跑 baseline、D 组和重复 3 次。
+先补足正例样本，再在同一份冻结数据集上跑 baseline 与重复实验。

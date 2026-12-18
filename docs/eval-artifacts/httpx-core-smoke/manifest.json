@@ -3,7 +3,7 @@
   "generated_at": "2026-12-18",
   "evaluation_mode": "live_labeled",
   "dataset": "reports/datasets/httpx-review-commits/dataset.core.yaml",
-  "dataset_sha256": "46a05d2c9b41a52d1f1a1af08786ceb53d16961d5764fb215c1323c6a6dd2487",
+  "dataset_sha256": "0497285953e01f14dd81573136710abccc7093b2744dc8ae2a3ceee00a2c1986",
   "model": "deepseek-v4.1-flash",
   "prompt_version": "2026-12-17-r1",
   "group": "D",
@@ -103,7 +103,8 @@
     "D/Dprime budget was raised from 160k/40 to 300k/48 after budget_exceeded.",
     "DiskCachingClient now exposes model; report metadata.model is deepseek-v4.1-flash.",
     "Unlabeled plausible findings exist; do not treat all non-hits as hallucinations, and do not update labels from model output.",
-    "Metric rule changed from IoU>0.5 for recall/precision to partial-label coverage (at least half of label lines) / any overlap; line_accuracy remains containment. Existing smoke metrics were recomputed from traces without model calls."
+    "Metric rule changed from IoU>0.5 for recall/precision to partial-label coverage (at least half of label lines) / any overlap; line_accuracy remains containment. Existing smoke metrics were recomputed from traces without model calls.",
+    "Dataset hash is the post-confirmation frozen core dataset; only the status comment changed, label rows are identical to the smoke run."
   ],
   "metric_rule": {
     "recall": "finding covers at least half of label lines (same file/category)",
