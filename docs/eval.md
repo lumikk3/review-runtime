@@ -155,7 +155,7 @@ recall 和 precision。不使用 LLM 或 embedding 打分。
 - 2026-12-18 的 core smoke：160k 首轮 `budget_exceeded` 后，把 D/Dprime 提高到 300k / 48 步并修复 `DiskCachingClient.model`；5 条最终 5/5 completed。按新三层口径，recall 0.4、precision 0.107、FP rate 0.893，平均 138,073 token/case、p95 104s。24 条 finding 中只有 `pr-1469` 精确命中，`pr-1349` 的宽范围 finding 命中 recall 但 line_accuracy 为 0；`pr-153`/`pr-2423` 仍因类别或行范围不覆盖漏检，且有未标注的真实问题。这轮只能作为 smoke，不能报告为模型效果结论；
 - 2026-12-18 的 formal-v2 单次评测：18 case、36/36 完成。baseline recall 0.5、precision 0.375、FP 0.417、4/8 负例静默、13,282 token/case；D recall 0.6、precision 0.105、FP 0.845、1/8 负例静默、114,739 token/case。配对 recall +0.1 [-0.2, 0.4] 跨 0；precision -0.243 [-0.458, -0.056] 与 FP +0.429 [0.231, 0.635] 均显著变差。D 只多命中 1 个 case，不能宣称多角色整体更好，详见案例 06；
 - 因此 README 已放 formal-v2 单次结果，但明确标注 repeats=1，不把单次数字写成稳定组间增益；
-- 下一步：分析 formal-v2 的 D 误报与负例，优先做 Verifier/聚合层的精度抑制；再跑 Dprime 与至少 3 次重复、以及 A/B/C 同批对比。冻结集见 [eval-artifacts/formal-v2](eval-artifacts/formal-v2/manifest.json)，单次结果见 [eval-artifacts/formal-v2-eval](eval-artifacts/formal-v2-eval/manifest.json)，smoke 结果见 [eval-artifacts/httpx-core-smoke](eval-artifacts/httpx-core-smoke/manifest.json)。
+- 下一步：误差分析已完成（案例 07）：D 的 51 条误报中 19 条来自负例、12 条其他文件、11 条同文件无重叠、9 条类别不一致；30 条是 style。先做不动标签的 D 精度消融（style 分流 + Verifier category 一致性 + 测试文件角色），同集重跑单次，确认 precision/负例静默改善且 recall 不降后，再跑 Dprime 与至少 3 次重复。冻结集见 [eval-artifacts/formal-v2](eval-artifacts/formal-v2/manifest.json)，单次结果见 [eval-artifacts/formal-v2-eval](eval-artifacts/formal-v2-eval/manifest.json)，smoke 结果见 [eval-artifacts/httpx-core-smoke](eval-artifacts/httpx-core-smoke/manifest.json)。
 
 ## 10. 成本
 

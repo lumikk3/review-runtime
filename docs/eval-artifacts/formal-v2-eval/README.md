@@ -22,3 +22,7 @@ finding 从 19 条增到 57 条，8 条负例中只有 1 条保持静默，token
 
 限制：单次重复；3 条正例来自开放 PR；没有 A/B/C/Dprime；`cost_usd` 因未配置价格为空；
 p95 是单步延迟，不是 case 端到端时间。
+
+误差归因见 [案例 07](../../case-studies/07-formal-v2-error-analysis.md) 与
+`error-analysis.json`：D 的 51 条非命中 finding 中 19 条来自负例、12 条来自其他文件、
+11 条同文件无行重叠、9 条行重叠但类别不对；30 条是 style。

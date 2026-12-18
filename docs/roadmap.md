@@ -27,7 +27,7 @@
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
-| P0 | 分析 formal-v2 的 D 误报与负例，优先抑制 precision/FP；再跑 Dprime 与至少 3 次重复 | 可解释的精度改进结果与重复实验 |
+| P0 | 做 D 精度消融：style 分流、Verifier category 一致性、测试文件角色；同集单次重跑，再决定 Dprime/重复 | precision/负例静默改善且 recall 不降 |
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
 | P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |

@@ -23,7 +23,7 @@
 > | one-shot baseline | 18 | 0.500 [0.200, 0.800] | 0.375 [0.125, 0.625] | 0.417 [0.194, 0.639] | 4/8 | 13,282 | 94.9s |
 > | D 多角色 + 独立 Verifier | 18 | 0.600 [0.300, 0.900] | 0.105 [0.034, 0.180] | 0.845 [0.708, 0.953] | 1/8 | 114,739 | 59.1s |
 >
-> 配对差值：D 的 recall +0.100 [-0.200, 0.400]，precision -0.243 [-0.458, -0.056]，FP rate +0.429 [0.231, 0.635]。D 只多命中 1 个 case，但 finding 从 19 增至 57、token 是 baseline 的 8.64 倍；这组单次结果不支持“多角色整体更好”，详见 [案例 06](docs/case-studies/06-formal-v2-baseline-d.md)。
+> 配对差值：D 的 recall +0.100 [-0.200, 0.400]，precision -0.243 [-0.458, -0.056]，FP rate +0.429 [0.231, 0.635]。D 只多命中 1 个 case，但 finding 从 19 增至 57、token 是 baseline 的 8.64 倍；这组单次结果不支持“多角色整体更好”，详见 [案例 06](docs/case-studies/06-formal-v2-baseline-d.md)。误差分解见 [案例 07](docs/case-studies/07-formal-v2-error-analysis.md)：30/57 是 style，9 条行重叠但类别不对。
 
 评测协议、标注要求和失败分析模板见 [docs/eval.md](docs/eval.md)，已观察到的失败案例见 [docs/case-studies/](docs/case-studies/README.md)。
 

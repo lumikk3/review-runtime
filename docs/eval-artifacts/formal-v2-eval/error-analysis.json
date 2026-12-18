@@ -1,0 +1,115 @@
+{
+  "artifact": "formal-v2-error-analysis",
+  "generated_at": "2026-12-18",
+  "source": "reports/eval-formal-v2-baseline-d/",
+  "dataset_sha256": "2035c1187d1df50cfada155b3d003bc47db578bd46d5e72a109e5b5c8e080aa1",
+  "group": "D",
+  "d_findings": {
+    "total": 57,
+    "positive_cases": 38,
+    "negative_cases": 19,
+    "covered_labels": 6,
+    "positive_taxonomy": {
+      "covered": 6,
+      "line_overlap_wrong_category": 9,
+      "same_file_no_overlap": 11,
+      "other_file": 12
+    },
+    "false_positive_total": 51,
+    "false_positive_breakdown": {
+      "negative_case": 19,
+      "other_file": 12,
+      "same_file_no_overlap": 11,
+      "line_overlap_wrong_category": 9
+    },
+    "category_mismatch": {
+      "security_to_bug": 4,
+      "style_to_bug": 4,
+      "bug_to_performance": 1
+    },
+    "style_findings": 30,
+    "style_share_of_findings": 0.5263157894736842,
+    "style_share_of_false_positives": 0.5882352941176471
+  },
+  "baseline_findings": {
+    "total": 19,
+    "positive_cases": 13,
+    "negative_cases": 6,
+    "covered_labels": 5,
+    "positive_taxonomy": {
+      "covered": 5,
+      "line_overlap_wrong_category": 2,
+      "same_file_no_overlap": 2,
+      "other_file": 4
+    }
+  },
+  "non_style_diagnostic": {
+    "baseline": {
+      "findings": 15,
+      "valid": 5,
+      "case_mean_precision": 0.625,
+      "negative_silence": "5/8"
+    },
+    "D": {
+      "findings": 27,
+      "valid": 6,
+      "case_mean_precision": 0.317,
+      "negative_silence": "3/8"
+    },
+    "note": "Secondary diagnostic only; the primary metric still scores all categories."
+  },
+  "missed_labels": [
+    {
+      "case_id": "pr-1349-test-param-http",
+      "label": "tests/models/test_url.py:302 bug/minor",
+      "d_nearest": "5 findings, all in httpx/_models.py",
+      "cause": "test_file_not_reviewed"
+    },
+    {
+      "case_id": "pr-1349-test-param-ipv6",
+      "label": "tests/models/test_url.py:304 bug/minor",
+      "d_nearest": "3 findings, all in httpx/_models.py",
+      "cause": "test_file_not_reviewed"
+    },
+    {
+      "case_id": "pr-2535-netrc-empty-password",
+      "label": "httpx/_auth.py:158 bug/minor",
+      "d_nearest": "style/nit 154-162; security/minor 153-163",
+      "cause": "line_covered_but_category_mismatch"
+    },
+    {
+      "case_id": "pr-3697-zstd-truncated-second-frame",
+      "label": "httpx/_decoders.py:204 bug/minor",
+      "d_nearest": "security/nit 201-205; bug/major 193-195",
+      "cause": "category_mismatch_or_line_offset"
+    }
+  ],
+  "plausible_unlabeled_findings": [
+    "pr-153 http2.py:118-120 window update wait without timeout",
+    "pr-153 http2.py:113-125 quadratic slicing in upload loop",
+    "pr-2423 _decoders.py:282-294 splitlines drops line terminators",
+    "pr-1349 _models.py:200-202 lstrip/rstrip strips all bracket characters"
+  ],
+  "root_causes": [
+    "style output is not separated from core bug/security review",
+    "security/style roles drift category on lines labeled bug",
+    "test files are not reviewed",
+    "same-file findings often miss the labeled line",
+    "negative cases produce low-confidence style/formatting output"
+  ],
+  "next_experiment": {
+    "change": "D with style routing separated and category consistency check in Verifier",
+    "fixed": [
+      "formal-v2 dataset and labels",
+      "three-level metric",
+      "model and prompt version"
+    ],
+    "run": "single D first; compare paired with current D and baseline; then repeats/Dprime if precision improves without recall loss"
+  },
+  "caveats": [
+    "Counts are from a single run, n=18.",
+    "Some false positives may be real unlabeled issues.",
+    "The non-style diagnostic is not a replacement metric.",
+    "Do not update labels from model output."
+  ]
+}
