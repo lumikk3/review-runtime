@@ -1,6 +1,6 @@
 # 案例研究索引
 
-这七个案例都来自仓库里可核对的数据，不是事后编的故事：
+这八个案例都来自仓库里可核对的数据，不是事后编的故事：
 
 | 案例 | 类型 | 数据来源 | 结论 |
 |---|---|---|---|
@@ -11,6 +11,7 @@
 | [05 真实 PR 数据源选择](05-real-pr-source-selection.md) | 数据源/工程结论 | `docs/eval-artifacts/formal-v2/manifest.json` | 选定 encode/httpx；11 条标签经人工确认后扩展 5 条，core 共 10 条；与 8 条负例合并为 18 case 冻结集 |
 | [06 formal-v2 单次评测](06-formal-v2-baseline-d.md) | 正式结果/负结论 | `docs/eval-artifacts/formal-v2-eval/manifest.json` | 10 正例 + 8 负例；36/36 完成；D recall +0.1 但区间跨 0，precision/FP 显著变差，token 8.64 倍 |
 | [07 formal-v2 误差分析](07-formal-v2-error-analysis.md) | 误差归因/改进 | `docs/eval-artifacts/formal-v2-eval/error-analysis.json` | D 的 51 条误报中 30 条 style；9 条同区域类别错；4 个漏检源于测试文件盲区和类别/行号偏差 |
+| [08 Dprecision 精度消融](08-dprecision-ablation.md) | 消融/部分成功 | `docs/eval-artifacts/formal-v2-dprecision/manifest.json` | style 归零后 precision/FP/负例静默显著改善，但 recall 仍不稳，17/18 完成，token 是 baseline 的 10 倍 |
 
 每个案例按同一结构写：
 

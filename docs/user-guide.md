@@ -81,7 +81,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-最后一行显示 `202 passed` 之类即表示环境正常。这一步不需要 API Key，也不需要 Docker。
+最后一行显示 `205 passed` 之类即表示环境正常。这一步不需要 API Key，也不需要 Docker。
 
 ---
 
@@ -312,7 +312,7 @@ python -m review_runtime.evals.faults --all
 | ReplayClient | 没有 API Key 时用的“假客户端”，按预先录好的响应回放 |
 | Finding | 一条结构化问题记录 |
 | Verdict | Verifier 对某条 Finding 的核对结论 |
-| 组（group） | 五种实验配置 A/B/C/D/Dprime |
+| 组（group） | 六种实验配置 A/B/C/D/Dprime/Dprecision |
 | Verifier | 专门复核别人提出的问题是否成立的角色 |
 
 ---
@@ -332,7 +332,7 @@ python -m review_runtime.cli review --diff review_runtime/evals/fixtures/minimal
 # 单次评审（真实模型）
 python -m review_runtime.cli review --diff my.diff --group B
 
-# 五组实验 + 指标
+# 标准五组实验 + 指标（Dprecision 精度消融需显式加入 groups）
 python -m review_runtime.evals.runner --groups A,B,C,D,Dprime --dataset evals/fixtures/sample.yaml --out reports/
 python -m review_runtime.evals.metrics --from-trace traces/
 

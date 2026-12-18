@@ -348,7 +348,9 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="运行 A/B/C/D/Dprime 对照实验")
+    parser = argparse.ArgumentParser(
+        description="运行 A/B/C/D/Dprime 对照实验（Dprecision 可选）"
+    )
     parser.add_argument("--groups", default="A,B,C,D,Dprime")
     parser.add_argument("--dataset")
     parser.add_argument("--out", default="reports/")

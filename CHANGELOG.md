@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Dprecision 精度消融组：style 输出过滤、同区 security/bug 重复合并、test_auditor 测试审查角色，并加入对应聚合与工具权限测试。
+- formal-v2 真实 PR 单次 baseline + D 结果、误差分析与 Dprecision 结果；可提交索引在 `docs/eval-artifacts/`。
+- 三层命中口径：recall 覆盖至少一半 label 行，precision 只要求同文件、同类别、行重叠，line_accuracy 仍要求完整落入。
+
+### Changed
+
+- `GROUP_CONFIGS` 从 5 组扩为 6 组（Dprecision 需显式加入）；六组回放为 72 条 trace；测试数 205。
+- 指标测试与文档同步到新口径，`PROMPT_VERSION` 递增至 `2026-12-18-r1`。
+
+### Known issues
+
+- Dprecision 的 `pr-2535` 在 300k 预算下失败；第 4 个角色增加约 64k token，需要角色级预算或更低步数上限。
+- baseline/D 与 Dprecision 的 prompt 版本不同，严格消融仍需同版本重跑。
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

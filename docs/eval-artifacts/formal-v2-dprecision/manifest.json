@@ -1,0 +1,270 @@
+{
+  "artifact": "formal-v2-dprecision-eval",
+  "generated_at": "2026-12-18",
+  "evaluation_mode": "live_labeled",
+  "dataset": "reports/datasets/formal-v2/dataset.yaml",
+  "dataset_sha256": "2035c1187d1df50cfada155b3d003bc47db578bd46d5e72a109e5b5c8e080aa1",
+  "model": "deepseek-v4.1-flash",
+  "seed": 7,
+  "repeats": 1,
+  "cases": 18,
+  "positive_cases": 10,
+  "negative_cases": 8,
+  "group": "Dprecision",
+  "prompt_version": "2026-12-18-r1",
+  "comparison_prompt_versions": {
+    "oneshot": "2026-12-17-r1",
+    "D": "2026-12-17-r1",
+    "Dprecision": "2026-12-18-r1"
+  },
+  "prompt_comparison_note": "Existing role prompt files were unchanged; the version was bumped when the fourth role and precision filters were added. A strict ablation still needs baseline and D rerun under the same prompt version.",
+  "configuration": {
+    "multi_role": true,
+    "context_budget": true,
+    "self_review_rounds": 0,
+    "verifier_independent": true,
+    "token_budget": 300000,
+    "max_steps": 48,
+    "precision_mode": true,
+    "test_auditor": true,
+    "precision_filter": "drop style findings; merge security findings overlapping a bug finding with IoU > 0.5 when severity is not higher",
+    "test_auditor_scope": "tests/ or test_*.py only; category forced to bug; max 8 steps",
+    "metric_definition": "three-level recall/precision/line_accuracy; labels and metric unchanged"
+  },
+  "completion": {
+    "completed": "17/18",
+    "failed_runs": 1,
+    "completion_rate": {
+      "mean": 0.9444444444444444,
+      "lower": 0.8333333333333334,
+      "upper": 1.0
+    }
+  },
+  "failure": {
+    "case_id": "pr-2535-netrc-empty-password",
+    "stop_reason": "budget_exceeded",
+    "cumulative_tokens": 314007,
+    "d_same_case_tokens": 230819,
+    "test_auditor_tokens": 64230,
+    "tokens_without_test_auditor": 249777,
+    "note": "The fourth role pushed a case already near the 300k ceiling over budget. The diff contains test changes, so enabling the role only when tests are present would not avoid this failure."
+  },
+  "metrics": {
+    "recall": {
+      "n": 9,
+      "mean": 0.7777777777777778,
+      "lower": 0.4444444444444444,
+      "upper": 1.0
+    },
+    "precision": {
+      "n": 13,
+      "mean": 0.3333333333333333,
+      "lower": 0.1346153846153846,
+      "upper": 0.5705128205128205
+    },
+    "false_positive_rate": {
+      "n": 17,
+      "mean": 0.5098039215686274,
+      "lower": 0.303921568627451,
+      "upper": 0.7205882352941176
+    },
+    "negative_case_accuracy": {
+      "n": 8,
+      "mean": 0.5,
+      "lower": 0.125,
+      "upper": 0.875
+    },
+    "line_accuracy": {
+      "n": 13,
+      "mean": 0.11538461538461539,
+      "lower": 0.0,
+      "upper": 0.3076923076923077
+    },
+    "cumulative_tokens": {
+      "n": 18,
+      "mean": 132954.88888888888,
+      "lower": 93943.13055555556,
+      "upper": 174571.18749999997
+    },
+    "latency_p95_ms": {
+      "n": 18,
+      "mean": 46980.466511119936,
+      "lower": 31432.271384447165,
+      "upper": 65954.75192014815
+    },
+    "cost_usd": null
+  },
+  "paired_vs_D": {
+    "recall": {
+      "n": 9,
+      "mean": 0.1111111111111111,
+      "lower": -0.2222222222222222,
+      "upper": 0.4444444444444444
+    },
+    "precision": {
+      "n": 13,
+      "mean": 0.19615384615384618,
+      "lower": 0.048685897435897435,
+      "upper": 0.36538461538461536
+    },
+    "false_positive_rate": {
+      "n": 17,
+      "mean": -0.3264705882352941,
+      "lower": -0.5245098039215685,
+      "upper": -0.14705882352941177
+    },
+    "negative_case_accuracy": {
+      "n": 8,
+      "mean": 0.375,
+      "lower": 0.125,
+      "upper": 0.75
+    },
+    "line_accuracy": {
+      "n": 13,
+      "mean": 0.05128205128205129,
+      "lower": 0.0,
+      "upper": 0.15384615384615385
+    },
+    "cumulative_tokens": {
+      "n": 18,
+      "mean": 18215.944444444445,
+      "lower": 6153.968055555555,
+      "upper": 31853.768055555553
+    },
+    "completion_rate": {
+      "n": 18,
+      "mean": -0.05555555555555555,
+      "lower": -0.16666666666666666,
+      "upper": 0.0
+    }
+  },
+  "paired_vs_baseline": {
+    "recall": {
+      "n": 9,
+      "mean": 0.2222222222222222,
+      "lower": 0.0,
+      "upper": 0.5555555555555556
+    },
+    "precision": {
+      "n": 9,
+      "mean": -0.04629629629629631,
+      "lower": -0.24074074074074078,
+      "upper": 0.1388888888888889
+    },
+    "false_positive_rate": {
+      "n": 17,
+      "mean": 0.12745098039215685,
+      "lower": -0.1618872549019608,
+      "upper": 0.39705882352941174
+    },
+    "negative_case_accuracy": {
+      "n": 8,
+      "mean": 0.0,
+      "lower": -0.5,
+      "upper": 0.5
+    },
+    "line_accuracy": {
+      "n": 9,
+      "mean": -0.16666666666666666,
+      "lower": -0.3888888888888889,
+      "upper": 0.0
+    },
+    "cumulative_tokens": {
+      "n": 18,
+      "mean": 119673.0,
+      "lower": 84923.58888888889,
+      "upper": 158676.98611111107
+    },
+    "completion_rate": {
+      "n": 18,
+      "mean": -0.05555555555555555,
+      "lower": -0.16666666666666666,
+      "upper": 0.0
+    }
+  },
+  "finding_totals": {
+    "total": 31,
+    "positive_cases": 24,
+    "negative_cases": 7,
+    "raw_emit_finding": {
+      "total": 63,
+      "style": 29,
+      "bug": 23,
+      "security": 7,
+      "performance": 4
+    },
+    "final_categories": {
+      "style": 0,
+      "bug": 21,
+      "security": 6,
+      "performance": 4
+    }
+  },
+  "error_breakdown": {
+    "covered": 8,
+    "negative_case": 7,
+    "other_file": 7,
+    "same_file_no_overlap": 7,
+    "line_overlap_wrong_category": 2,
+    "note": "One same-file non-hit belongs to the incomplete pr-2535 run and is excluded from quality means."
+  },
+  "negative_case_silence": {
+    "baseline": "4/8",
+    "D": "1/8",
+    "Dprecision": "4/8"
+  },
+  "recall_changes": {
+    "vs_D": {
+      "gains": [
+        "pr-1349-test-param-ipv6",
+        "pr-3697-zstd-truncated-second-frame"
+      ],
+      "losses": [
+        "pr-2423-performance"
+      ],
+      "still_missed": [
+        "pr-1349-test-param-http",
+        "pr-2535-netrc-empty-password"
+      ]
+    },
+    "vs_baseline": {
+      "gains": [
+        "pr-153-redundant-write",
+        "pr-1349-test-param-ipv6"
+      ],
+      "losses": [
+        "pr-3697-zstd-truncated-second-frame"
+      ]
+    }
+  },
+  "precision_one_cases": [
+    "pr-1469-default-port",
+    "pr-3045-digest-rfc2069",
+    "pr-3769-close-mounted-transports"
+  ],
+  "test_auditor": {
+    "findings": 7,
+    "hit": 1,
+    "non_hit": 6,
+    "negative_case_findings": 2,
+    "hit_case": "pr-1349-test-param-ipv6",
+    "hit_finding": "tests/models/test_url.py:299-307 bug/minor",
+    "note": "The role closed the test-file blind spot but also added non-hit findings and token cost."
+  },
+  "token_ratio": {
+    "dprecision_vs_D": "Dprecision / D = 1.159x",
+    "dprecision_vs_baseline": "Dprecision / oneshot = 10.01x"
+  },
+  "interpretation": "Precision, false-positive rate and negative silence improved significantly versus D, and the previous precision gap versus baseline is no longer significant. However, recall confidence intervals still cross or touch zero, line accuracy remains below baseline, one case failed on budget, and the run spends 10x baseline tokens. This single run does not support a claim that multi-role review is better overall.",
+  "caveats": [
+    "Single repeat, n=18; bootstrap CIs describe this sample, not statistical significance.",
+    "D and baseline were produced under prompt 2026-12-17-r1, while Dprecision used 2026-12-18-r1; a strict same-version rerun is still required.",
+    "The pr-2535 failure is excluded from quality means but still counts against completion rate and token cost.",
+    "Only one model and one seed; no Dprime or A/B/C comparison in this run.",
+    "Some non-hit findings may be real unlabeled issues because the 18-case label set is sparse.",
+    "cost_usd is null because pricing.yaml has no price for deepseek-v4.1-flash.",
+    "Latency p95 is per-step, not end-to-end per case."
+  ],
+  "repo_commit": "c61d9fc",
+  "local_output": "reports/eval-formal-v2-dprecision/"
+}

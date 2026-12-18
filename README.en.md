@@ -6,20 +6,20 @@ A traceable **agent runtime for code review**. It turns open-ended model explora
 
 This is a runtime, not a prompt wrapper. The review use case is the workload that exercises the mechanisms.
 
-## Status (2026-12-17)
+## Status (2026-12-18)
 
-- Engineering is interview-ready: 165 tests, Python 3.11/3.12 CI, ruff + mypy + coverage gates, Docker sandbox, MCP/A2A, dashboard, replay and audit.
-- Real-effect evidence is still being collected. The main numbers in the repository come from deterministic replay and prove the pipeline, not model quality. A single real-model pilot on one synthetic diff (n=1) is documented as a pilot only.
-- `scripts/evaluate.py` provides a one-shot baseline, repeated runs, bootstrap 95% confidence intervals, paired comparisons, and explicit per-model pricing. Replace the placeholder table below with real numbers after running 30 injected-defect PRs and 30 real PRs.
+- Engineering is interview-ready: 205 tests, Python 3.11/3.12 CI, ruff + mypy + coverage gates, Docker sandbox, MCP/A2A, dashboard, replay and audit.
+- Real-effect evidence now includes a frozen 18-case real-PR set (10 positive + 8 negative), a single baseline + D run, and a single Dprecision ablation. Replay still only proves the pipeline, not model quality.
+- `scripts/evaluate.py` provides a one-shot baseline, repeated runs, bootstrap 95% confidence intervals, paired comparisons, and explicit per-model pricing. The results below are single-repeat and are not stable between-group gains.
 - Security: one-time confirmation tokens for write tools, write disable switch for CI, optional MCP bearer token, log redaction, prompt-injection and role-forgery tests.
 
-The result table is deliberately a template, not a finished evaluation.
-
-| group | n | Recall | Precision | FP/PR | Cost/PR | p95 latency |
+| group | n | Recall | Precision | FP/PR | Negative silence | Token/PR |
 |---|---:|---:|---:|---:|---:|---:|
-| one-shot baseline | — | — | — | — | — | — |
-| A single-role | — | — | — | — | — | — |
-| D multi-role + independent verifier | — | — | — | — | — | — |
+| one-shot baseline | 18 | 0.500 [0.200, 0.800] | 0.375 [0.125, 0.625] | 0.417 [0.194, 0.639] | 4/8 | 13,282 |
+| D multi-role + independent verifier | 18 | 0.600 [0.300, 0.900] | 0.105 [0.034, 0.180] | 0.845 [0.708, 0.953] | 1/8 | 114,739 |
+| Dprecision ablation | 17/18 | 0.778 [0.444, 1.000] | 0.333 [0.135, 0.571] | 0.510 [0.304, 0.721] | 4/8 | 132,955 |
+
+Dprecision removes style output and adds a test auditor. Versus D, precision improves by +0.196 [0.049, 0.365] and FP rate by -0.326 [-0.525, -0.147], but recall's interval crosses zero, one case fails on the 300k budget, and token cost is 10x baseline. Baseline and D used prompt `2026-12-17-r1`; Dprecision used `2026-12-18-r1`, so a strict same-version rerun is still required. This run does not support an overall superiority claim. See [case 08](docs/case-studies/08-dprecision-ablation.md).
 
 ## Quickstart
 
@@ -38,7 +38,7 @@ Without `LLM_API_KEY` the runtime uses a replay client; with a key it uses any O
 
 - The model chooses tools, decides whether to gather more evidence, writes findings, self-reviews in group C, and answers the verifier's three deterministic checks in group D.
 - The role set and phase order are a controlled workflow, not unbounded autonomy. This is intentional: trace/replay, budgets, role isolation, and deterministic aggregation need a bounded state machine.
-- An ablation table (A/B/C/D/Dprime) measures whether budgeting, self-review, independent verification, and thought leakage actually help. If the data says no, the project reports no gain.
+- An ablation table (A/B/C/D/Dprime) measures whether budgeting, self-review, independent verification, and thought leakage actually help; Dprecision isolates precision-oriented runtime filters and a test auditor. If the data says no, the project reports no gain.
 
 ## Evaluate
 

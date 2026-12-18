@@ -2,8 +2,8 @@
 
 与 `evals.runner` 的区别：
 - runner 负责离线回放冒烟，证明链路可运行；
-- evaluate 面向使用者提供的真实标注数据，报告均值 + bootstrap 95% CI，
-  并把 one-shot baseline 与 A/B/C/D/Dprime 放在同一张表里。
+- 评估入口面向使用者提供的真实标注数据，报告均值 + bootstrap 95% CI，
+  并把 one-shot baseline 与 A/B/C/D/Dprime（可显式加入 Dprecision）放在同一张表里。
 """
 
 from __future__ import annotations
@@ -363,7 +363,7 @@ def evaluate(
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="真实数据集评测：one-shot baseline + A/B/C/D/Dprime"
+        description="真实数据集评测：one-shot baseline + A/B/C/D/Dprime（Dprecision 需显式加入）"
     )
     parser.add_argument("--dataset", help="真实标注数据集 YAML；省略时使用内置样例")
     parser.add_argument("--groups", default="A,B,C,D,Dprime")

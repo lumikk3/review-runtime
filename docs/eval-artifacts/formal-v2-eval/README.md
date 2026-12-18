@@ -26,3 +26,6 @@ p95 是单步延迟，不是 case 端到端时间。
 误差归因见 [案例 07](../../case-studies/07-formal-v2-error-analysis.md) 与
 `error-analysis.json`：D 的 51 条非命中 finding 中 19 条来自负例、12 条来自其他文件、
 11 条同文件无行重叠、9 条行重叠但类别不对；30 条是 style。
+
+后续精度消融见 [formal-v2-dprecision](../formal-v2-dprecision/README.md) 与
+[案例 08](../../case-studies/08-dprecision-ablation.md)。
