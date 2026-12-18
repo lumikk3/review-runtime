@@ -45,7 +45,7 @@
 - **识别**：finding 语义正确，但 file/line 对不上；报告和 diff 版本不一致。
 - **归因**：PR 更新、报告复用、label 按旧行号标注。
 - **处理**：用 `run_id` 校验报告与 diff；重新对当前 diff 运行；标注时记录 diff sha256。
-- **已观察**：pilot 的测试回归标签 `tests/test_cart.py:13-18` 跨 6 行、只有 3 行新增；模型报 `17-18`，IoU=0.33 被判漏检。`label_audit.py` 会直接警告这类过宽标签。
+- **已观察**：pilot 的测试回归标签 `tests/test_cart.py:13-18` 跨 6 行、只有 3 行新增；模型报 `17-18`，只覆盖 2/6 行，仍低于 recall 的 50% 门槛。`label_audit.py` 会直接警告这类过宽标签。
 - **回归**：`score_report.py` 的 run_id 校验测试；`line_drift` 故障场景；`test_label_audit.py`。
 
 ### 5. Verifier 误判/重复验证
@@ -119,7 +119,7 @@ diff sha256:
 
 - 故障矩阵 10/10 场景通过，说明恢复路径可运行；
 - 真实 pilot 第一次 `blocked` 且 0 finding，当时未保留 trace；重生成脚本已改为失败时保留 trace；
-- 第二次真实运行 9 条 finding、命中 5/7：测试回归标签行号过宽（IoU=0.33）、style 标签只覆盖换行、安全 finding 与 bug 标签类别不同，是已观察到的标注粒度问题；
+- 第二次真实运行 9 条 finding、命中 5/7：测试回归标签行号过宽（只覆盖 2/6 行）、style 标签只覆盖换行、安全 finding 与 bug 标签类别不同，是已观察到的标注粒度问题；
 - 真实 pilot 暴露的重复冲突、去重后孤儿 verdict 已修并补回归；
 - 原 pilot 缺 model/prompt/git 元数据的问题已通过 `metadata` 与 `provenance.json` 修补，当前报告已是 live；
 - 还没有足量真实 PR 的误报/漏报样本，因此这份文档是归因框架，不是完整统计。

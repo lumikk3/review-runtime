@@ -22,23 +22,23 @@
 
 | findings | labels | matched | precision | recall | line accuracy | FP |
 |---:|---:|---:|---:|---:|---:|---:|
-| 9 | 7 | 5 | 55.6% | 71.4% | 55.6% | 4 |
+| 9 | 7 | 5 | 66.7% | 71.4% | 55.6% | 3 |
 
 命中的 5 条：`average([])` 除零、`first_item` 空列表守卫、`apply_coupon` 语义变化、优惠码叠加超原价、`parse_coupon` 缺少校验。
 
 未命中的 2 条标签：
 
-- 测试回归标签 `tests/test_cart.py:13-18`，报告报 `17-18`，IoU=0.33。报告确实抓到了断言改写，是标签区间过宽。
+- 测试回归标签 `tests/test_cart.py:13-18`，报告报 `17-18`，只覆盖 2/6 行。报告确实抓到了断言改写，是标签区间过宽。
 - `app/coupon.py:14` 缺少末尾换行没有报出；报告报的是第 5 行 docstring 引号风格。
 
-4 条指标意义上的 FP：
+不在命中标签范围内的 4 条 finding，其中 3 条进入 FP：
 
 - `app/cart.py:19-20` 安全类“缺少输入校验”，与同区域 bug 标签类别不同；
 - `app/coupon.py:5` docstring 引号风格；
-- `tests/test_cart.py:17-18` 断言回归，行号区间未覆盖标签；
-- `tests/test_cart.py:13-14` 缺少空输入测试。
+- `tests/test_cart.py:17-18` 断言回归，与标签有重叠，算 precision 有效，但没有覆盖一半 label 行；
+- `tests/test_cart.py:13-14` 缺少空输入测试，类别为 style，与 bug 标签不匹配。
 
-其中至少两条是“真实但不在标签里”的 finding。单一 IoU 标签会惩罚合理的多角度报告，这是标注规则问题，不全是模型误报。
+其中至少两条是“真实但不在标签里”的 finding。旧单一 IoU 标签会惩罚合理的多角度报告；当前三层口径把重叠计入 precision，但仍用 line accuracy 惩罚不精确的行号。
 
 ## 4. 归因
 

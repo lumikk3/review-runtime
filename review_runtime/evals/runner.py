@@ -41,6 +41,7 @@ class DiskCachingClient:
     def __init__(self, client: LLMClient, cache_dir: str | Path) -> None:
         self.client = client
         self.cache_dir = Path(cache_dir)
+        self.model = getattr(client, "model", None)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def wrap(self, client: LLMClient) -> DiskCachingClient:

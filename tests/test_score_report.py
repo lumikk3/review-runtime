@@ -19,11 +19,11 @@ def test_pilot_report_scores_against_manual_labels() -> None:
     assert metrics["finding_count"] == 9
     assert metrics["label_count"] == 7
     assert metrics["matched_label_count"] == 5
-    assert metrics["valid_finding_count"] == 5
-    assert metrics["precision"] == 5 / 9
+    assert metrics["valid_finding_count"] == 6
+    assert metrics["precision"] == 6 / 9
     assert metrics["recall"] == 5 / 7
     assert metrics["line_accuracy"] == 5 / 9
-    assert metrics["false_positive_count"] == 4
+    assert metrics["false_positive_count"] == 3
 
 
 def test_negative_case_only_checks_silence() -> None:

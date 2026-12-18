@@ -1,0 +1,164 @@
+{
+  "artifact": "httpx-review-threads",
+  "generated_at": "2026-12-18",
+  "repo": "encode/httpx",
+  "license": "BSD-3-Clause",
+  "selection_query": "is:pr is:merged label:bug comments:>0",
+  "candidate_pool": 31,
+  "verified_inline_cases": 8,
+  "totals": {
+    "review_threads": 17,
+    "review_comments": 30,
+    "additions": 413,
+    "deletions": 100
+  },
+  "cases": [
+    {
+      "case_id": "pr-153",
+      "pr_url": "https://github.com/encode/httpx/pull/153",
+      "title": "Fix bug in calculating maximum frame size",
+      "merged_at": "2019-09-06T18:06:21Z",
+      "merge_commit": "ab9cd0ea112c703c91cf5a57b61ba2376ab39dac",
+      "diff_path": "pr-153.diff",
+      "diff_sha256": "217f88da9e917b701de1ceaf23935da51643161f76c19bc65e2ba72dbc54c0e4",
+      "additions": 118,
+      "deletions": 15,
+      "files": [
+        "httpx/concurrency/base.py",
+        "httpx/dispatch/http2.py",
+        "tests/dispatch/test_http2.py",
+        "tests/dispatch/utils.py"
+      ],
+      "review_threads": 5,
+      "review_comments": 10
+    },
+    {
+      "case_id": "pr-780",
+      "pr_url": "https://github.com/encode/httpx/pull/780",
+      "title": "Detect credentials in proxy URLs and create Proxy-authorization header",
+      "merged_at": "2020-01-20T13:50:51Z",
+      "merge_commit": "b23420392efdcc10f3d802f335739d9cb3d72d5c",
+      "diff_path": "pr-780.diff",
+      "diff_sha256": "e19c8c1be59af149b29c6f424e96fcdfc64623b0d877597e9985b0b4a960d92b",
+      "additions": 42,
+      "deletions": 4,
+      "files": [
+        "docs/advanced.md",
+        "httpx/config.py",
+        "tests/test_config.py"
+      ],
+      "review_threads": 1,
+      "review_comments": 2
+    },
+    {
+      "case_id": "pr-995",
+      "pr_url": "https://github.com/encode/httpx/pull/995",
+      "title": "Add \"Content-Length: 0\" on POST, PUT, PATCH if required.",
+      "merged_at": "2020-05-26T14:03:56Z",
+      "merge_commit": "7c8158a8520dfb922a059971718aa75e3f90214a",
+      "diff_path": "pr-995.diff",
+      "diff_sha256": "d0678d10f6d87de1f261561bc123cc6b8c864467b582f8bdb15310343bb7d7d7",
+      "additions": 21,
+      "deletions": 0,
+      "files": [
+        "httpx/_models.py",
+        "tests/client/test_client.py"
+      ],
+      "review_threads": 1,
+      "review_comments": 1
+    },
+    {
+      "case_id": "pr-1130",
+      "pr_url": "https://github.com/encode/httpx/pull/1130",
+      "title": "Base URL improvements",
+      "merged_at": "2020-08-05T17:56:25Z",
+      "merge_commit": "a3392c6ea7e887b23c1a9250b58ff11c7ea652df",
+      "diff_path": "pr-1130.diff",
+      "diff_sha256": "877e67600aa6035aefeef3bf89a2f82a6ec84203144e58cff1feb7600fd48755",
+      "additions": 71,
+      "deletions": 13,
+      "files": [
+        "httpx/_client.py",
+        "httpx/_models.py",
+        "tests/client/test_client.py",
+        "tests/client/test_properties.py"
+      ],
+      "review_threads": 1,
+      "review_comments": 2
+    },
+    {
+      "case_id": "pr-1170",
+      "pr_url": "https://github.com/encode/httpx/pull/1170",
+      "title": "Ignore transfer-encoding if content-length presents",
+      "merged_at": "2020-08-11T15:43:57Z",
+      "merge_commit": "5b6d33e29c0bd0839171bbbb635f38736056b2a8",
+      "diff_path": "pr-1170.diff",
+      "diff_sha256": "abc6f6b4962295a22fe7dd3cdab74a3f5f688338d35c762b2e0a5b8b9d8abd39",
+      "additions": 20,
+      "deletions": 0,
+      "files": [
+        "httpx/_models.py",
+        "tests/models/test_requests.py"
+      ],
+      "review_threads": 1,
+      "review_comments": 1
+    },
+    {
+      "case_id": "pr-1349",
+      "pr_url": "https://github.com/encode/httpx/pull/1349",
+      "title": "Correctly handle ipv6 addresses as a part of URL",
+      "merged_at": "2020-10-08T08:37:14Z",
+      "merge_commit": "7fda99fcefcd0301fab3e5268919ad463352d4c6",
+      "diff_path": "pr-1349.diff",
+      "diff_sha256": "635a1b1477204425ea57e4a116cde48ae2b7efa22b2ab28924b5f772238b5038",
+      "additions": 54,
+      "deletions": 1,
+      "files": [
+        "httpx/_models.py",
+        "tests/models/test_url.py"
+      ],
+      "review_threads": 2,
+      "review_comments": 2
+    },
+    {
+      "case_id": "pr-1469",
+      "pr_url": "https://github.com/encode/httpx/pull/1469",
+      "title": "Handle default ports in WSGITransport",
+      "merged_at": "2021-02-16T12:33:18Z",
+      "merge_commit": "02a692aba574a8e1ea7abd6fdfbfa77258ad8e6e",
+      "diff_path": "pr-1469.diff",
+      "diff_sha256": "e549a683fb68dda572e56ec4db5cefb9b5dedd5047fc9c939dcbcd9dcae43245",
+      "additions": 30,
+      "deletions": 0,
+      "files": [
+        "httpx/_transports/wsgi.py",
+        "tests/test_wsgi.py"
+      ],
+      "review_threads": 1,
+      "review_comments": 1
+    },
+    {
+      "case_id": "pr-2423",
+      "pr_url": "https://github.com/encode/httpx/pull/2423",
+      "title": "Change LineDecoder to match stdlib splitlines, resulting in significant speed up",
+      "merged_at": "2023-03-16T14:29:15Z",
+      "merge_commit": "85c5898d8e48011ab7b660fe8aac58910e45c84b",
+      "diff_path": "pr-2423.diff",
+      "diff_sha256": "b403c187d1e2902f497b75a7660a2be2d3cf08bc7d76aa1d23a3b26de930c38a",
+      "additions": 57,
+      "deletions": 67,
+      "files": [
+        "httpx/_decoders.py",
+        "tests/models/test_responses.py",
+        "tests/test_decoders.py"
+      ],
+      "review_threads": 5,
+      "review_comments": 11
+    }
+  ],
+  "labeling_note": "Candidate review-thread source only. All 17 threads are resolved, so most comments were addressed before merge; they are not labels for the final diff. Confirm against the final diff, or build positives from review-time commits or open PRs with changes requested.",
+  "review_status": {
+    "resolved": 17,
+    "unresolved": 0
+  }
+}

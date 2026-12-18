@@ -192,7 +192,11 @@ def _write_result(result: dict, output: Path) -> tuple[Path, Path]:
                 f"{_format_cost(metrics['cost_usd'])} |"
             )
     else:
-        lines.append("未包含 one-shot baseline（离线回放模式下不运行 baseline）。")
+        lines.append(
+            "未包含 one-shot baseline（离线回放模式下不运行 baseline）。"
+            if result["evaluation_mode"] == "deterministic_replay"
+            else "未包含 one-shot baseline（本次未传 --baseline）。"
+        )
     lines += [
         "",
         "## 解读边界",

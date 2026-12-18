@@ -134,20 +134,45 @@ def test_incomplete_run_excludes_quality_metrics() -> None:
         assert metrics[key] is None
 
 
-def test_hit_requires_strictly_greater_than_half_interval_iou() -> None:
-    finding = make_finding(line_end=5)
+def test_recall_uses_label_coverage_but_line_accuracy_stays_strict() -> None:
+    # 模型报得比 label 宽：recall 算命中，但 line_accuracy 仍不通过。
+    broad = make_finding(line_start=4, line_end=8)
     events = [make_event(1, 1.0, 0, 0, 0.0)]
     attach_run_snapshot(
         events,
         RunState(run_id="metric-run", phase="DONE", stop_reason="completed"),
-        Blackboard(findings=[finding]),
+        Blackboard(findings=[broad]),
     )
 
     metrics = compute_metrics(events, [label()])
 
-    assert metrics["recall"] == 0.0
-    assert metrics["false_positive_rate"] == 1.0
+    assert metrics["recall"] == 1.0
+    assert metrics["precision"] == 1.0
     assert metrics["line_accuracy"] == 0.0
+
+    # 多行 label 只覆盖一半也算 recall 命中；precision 只要求有重叠。
+    half = make_finding(line_start=4, line_end=5)
+    attach_run_snapshot(
+        events,
+        RunState(run_id="metric-run", phase="DONE", stop_reason="completed"),
+        Blackboard(findings=[half]),
+    )
+    half_metrics = compute_metrics(events, [label(line_start=4, line_end=7)])
+    assert half_metrics["recall"] == 1.0
+    assert half_metrics["precision"] == 1.0
+    assert half_metrics["line_accuracy"] == 1.0
+
+    # 只是相邻、没有行重叠：recall/precision 都不命中。
+    nearby = make_finding(line_start=5, line_end=6)
+    attach_run_snapshot(
+        events,
+        RunState(run_id="metric-run", phase="DONE", stop_reason="completed"),
+        Blackboard(findings=[nearby]),
+    )
+    missed = compute_metrics(events, [label()])
+    assert missed["recall"] == 0.0
+    assert missed["precision"] == 0.0
+    assert missed["false_positive_rate"] == 1.0
 
 
 def test_negative_case_and_zero_denominators_are_deterministic() -> None:

@@ -64,11 +64,11 @@ GROUP_CONFIGS: dict[str, dict[str, bool | int | None]] = {
     "D": {
         "multi_role": True, "context_budget": True,
         "self_review_rounds": 0, "verifier_independent": True,
-        "token_budget": 160_000, "max_steps": 40,
+        "token_budget": 300_000, "max_steps": 48,
     },
     "Dprime": {
         "multi_role": True, "context_budget": True,
         "self_review_rounds": 0, "verifier_independent": False,
-        "token_budget": 160_000, "max_steps": 40,
+        "token_budget": 300_000, "max_steps": 48,
     },
 }

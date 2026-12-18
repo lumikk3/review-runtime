@@ -10,7 +10,7 @@
 
 - 模型：`mimo-v2.6-flash`
 - 五组：A/B/C/D/Dprime，各 1 次
-- 判定：文件 + 类别相同且行号 IoU > 0.50
+- 判定：文件 + 类别相同且行号 IoU > 0.50（这是当时的判定口径；当前口径见 `docs/eval.md`）
 
 原始记录（本地运行产物，未入库）：`reports/real_five_group_comparison.md`。
 

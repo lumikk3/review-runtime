@@ -127,7 +127,10 @@ def _markdown(result: dict[str, Any]) -> str:
             )
         )
     lines.append("")
-    lines.append("指标按文件 + 类别 + 行号 IoU > 0.50 匹配，和运行时聚合口径一致。")
+    lines.append(
+        "指标按文件 + 类别匹配：recall 要求覆盖至少一半 label 行，precision 要求至少一行重叠，"
+        "line accuracy 要求 finding 完整落入 label。"
+    )
     return "\n".join(lines) + "\n"
 
 

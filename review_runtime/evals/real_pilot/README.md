@@ -36,11 +36,12 @@
 
 ## 评分
 
-`score_report.py` 按文件 + 类别 + 行号 IoU > 0.50 评分：
+`score_report.py` 按文件 + 类别匹配：recall 要求 finding 覆盖至少一半 label 行，
+precision 要求至少一行重叠，line accuracy 要求 finding 完整落入 label。
 
 | findings | labels | matched | precision | recall | line accuracy | FP |
 |---:|---:|---:|---:|---:|---:|---:|
-| 9 | 7 | 5 | 55.6% | 71.4% | 55.6% | 4 |
+| 9 | 7 | 5 | 66.7% | 71.4% | 55.6% | 3 |
 
 命中的 5 个标签：
 
@@ -52,17 +53,21 @@
 
 未命中的 2 个标签：
 
-- 测试回归标签是 `tests/test_cart.py:13-18`，报告只报了 `17-18`，IoU = 2/6 = 0.33，低于 0.50；报告实际上抓到了断言被改写，是标签区间过宽。
+- 测试回归标签是 `tests/test_cart.py:13-18`，报告只报了 `17-18`，只覆盖标签 2/6 行，
+  低于 recall 要求的 50%；报告实际上抓到了断言被改写，是标签区间过宽。
 - `app/coupon.py:14` 缺少末尾换行没有报出；报告报的是第 5 行 docstring 引号风格。
 
-4 条未命中标签的 finding（指标意义上的 FP）：
+不在命中标签范围内的 4 条 finding：
 
 - `app/cart.py:19-20` 安全类“缺少输入校验”，与同区域的 bug 标签类别不同；
 - `app/coupon.py:5` docstring 引号风格；
-- `tests/test_cart.py:17-18` 断言回归，行号区间未覆盖标签；
-- `tests/test_cart.py:13-14` 缺少空输入测试。
+- `tests/test_cart.py:17-18` 断言回归，与标签有行重叠，算 precision 有效，但没有覆盖一半
+  label 行，因此不算 recall 命中；
+- `tests/test_cart.py:13-14` 缺少空输入测试，类别是 style，与 bug 标签不匹配。
 
-这些 finding 并非都“错”：有的是类别/行号粒度不一致，有的是真实但不在标签内。这也说明单一 IoU 标签会惩罚合理的多角度报告，真实评测需要更细的标注规则。
+这 4 条里只有 3 条进入 FP。这些 finding 并非都“错”：有的是类别/行号粒度不一致，有的是
+真实但不在标签内。旧单一 IoU 口径会把这些重叠 finding 一并判成 FP，三层口径把“报到了
+同一区域”和“精确定位到标签”分开，后者由 line accuracy 单独惩罚。
 
 ## 标签怎么来的
 

@@ -49,10 +49,22 @@ def test_group_configs_change_only_the_declared_variable() -> None:
     assert GROUP_CONFIGS["C"]["self_review_rounds"] == 2
     assert GROUP_CONFIGS["D"]["multi_role"] is True
     assert GROUP_CONFIGS["D"]["verifier_independent"] is True
-    assert GROUP_CONFIGS["D"]["token_budget"] == 160_000
-    assert GROUP_CONFIGS["D"]["max_steps"] == 40
+    assert GROUP_CONFIGS["D"]["token_budget"] == 300_000
+    assert GROUP_CONFIGS["D"]["max_steps"] == 48
     assert GROUP_CONFIGS["Dprime"]["verifier_independent"] is False
-    assert GROUP_CONFIGS["Dprime"]["token_budget"] == 160_000
+    assert GROUP_CONFIGS["Dprime"]["token_budget"] == 300_000
+    assert GROUP_CONFIGS["Dprime"]["max_steps"] == 48
+
+
+def test_disk_cache_client_exposes_model(tmp_path) -> None:
+    class ModelClient:
+        model = "test-model"
+
+        async def generate(self, messages, tools):
+            return LLMResponse("ok", [], 1, 1)
+
+    cached = DiskCachingClient(ModelClient(), tmp_path)
+    assert cached.model == "test-model"
 
 
 def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(

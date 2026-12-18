@@ -71,11 +71,12 @@ python scripts/evaluate.py \
 
 | key | 含义 |
 |---|---|
-| `recall` | 被至少一个 finding 命中的 label / label 总数 |
-| `precision` | 命中 label 的 finding / finding 总数 |
-| `false_positive_rate` | 未命中任何 label 的 finding / finding 总数 |
+| `completion_rate` | `stop_reason=completed` 的运行比例；未完成运行的质量指标为 `null`，不参与均值 |
+| `recall` | label 行范围至少有一半被 finding 覆盖的 label / label 总数（同文件、同类别） |
+| `precision` | 与至少一个 label 有行重叠的 finding / finding 总数（同文件、同类别） |
+| `false_positive_rate` | 与任何 label 都没有行重叠的 finding / finding 总数（同文件、同类别） |
 | `negative_case_accuracy` | 负例中零 finding 的比例 |
-| `line_accuracy` | 文件/类别相同且行号区间完整落入 label 的 finding 比例 |
+| `line_accuracy` | finding 行号区间完整落入 label 的 finding 比例（精确行定位） |
 | `hallucinated_findings` | Verdict `code_exists=false` 的去重 finding 数 |
 | `context_peak_tokens` | 运行上下文峰值 |
 | `cumulative_tokens` | 全部输入/输出 token |
@@ -83,7 +84,10 @@ python scripts/evaluate.py \
 | `latency_p95_ms` | 每步 wall time 的 P95 |
 | `stuck_or_overflow_events` | `stuck` / `budget_exceeded` 的运行数 |
 
-命中规则：文件相同、类别相同、闭区间 IoU **> 0.50**。不使用 LLM 或 embedding 打分。
+命中分三层：recall 要求 finding **覆盖至少一半 label 行**（单行标签等价于有重叠）；
+precision 只要求同文件、同类别、至少一行重叠；`line_accuracy` 仍要求 finding 完整落入
+label，因此“报得宽”会命中 recall 但拉低 line_accuracy。不再用单一 IoU > 0.50 同时决定
+recall 和 precision。不使用 LLM 或 embedding 打分。
 
 ## 5. 统计
 
@@ -95,11 +99,11 @@ python scripts/evaluate.py \
 输出示例：
 
 ```text
-| group | n | recall | precision | FP/PR | cost/PR | p95 latency |
-|---|---:|---:|---:|---:|---:|---:|
-| oneshot | 90 | 0.xx [0.xx, 0.xx] | ... |
-| A | 90 | ... |
-| D | 90 | ... |
+| group | n | completed | recall | precision | FP/PR | cost/PR | p95 latency |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| oneshot | 90 | 1.00 | 0.xx [0.xx, 0.xx] | ... |
+| A | 90 | 1.00 | ... |
+| D | 90 | 0.97 | ... |
 ```
 
 ## 6. 结果表模板
@@ -142,10 +146,16 @@ python scripts/evaluate.py \
 
 ## 9. 当前证据状态
 
-- 主指标来自确定性回放：只能证明链路正确；
-- 真实模型只有 `minimal.diff` 上的单次五组试点（n=1），以及 playground pilot 的两次运行（一次 blocked、一次 completed，9 findings / 5/7 命中）；
+- 主指标仍来自确定性回放：只能证明链路正确，不能当效果结论；
+- 真实模型已有 `minimal.diff` 五组单次试点（n=1）、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot；
+- 8 条负例 pilot 的 8/8 运行完成，平均 98.7k token/PR；共 17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major；3/8 零 finding、5/8 至少一条。这是误报线索，不是召回率或幻觉率；
+- 8 条只有单次、无 baseline、无重复，且负例标签口径偏严；不能据此宣称模型效果；
+- 正例数据源已筛选到 `encode/httpx`：31 条 `merged + label:bug + comments:>0` 候选，其中 8 条有 17 个行内 review thread、30 条评论。但这些线程全部标记为 resolved，多数问题在合并前已修复，**不能自动当最终 diff 的标签**；
+- 已按路线 A 抓取评论时 diff：17 个 thread 中 12 个能精确定位到评论时 commit 的新增行；助手语义复核后确认 11 条（5 core bug/performance + 6 style），剔除 1 条只质疑 `-1` 的帧大小评论；两份 dataset 均通过 `label_audit --strict`；
+- 11 条是 `confirmed_by_assistant`，仍建议人工抽查；5 条 core smoke 已完成（见下），但不能当完整模型评测；
+- 2026-12-18 的 core smoke：160k 首轮 `budget_exceeded` 后，把 D/Dprime 提高到 300k / 48 步并修复 `DiskCachingClient.model`；5 条最终 5/5 completed。按新三层口径，recall 0.4、precision 0.107、FP rate 0.893，平均 138,073 token/case、p95 104s。24 条 finding 中只有 `pr-1469` 精确命中，`pr-1349` 的宽范围 finding 命中 recall 但 line_accuracy 为 0；`pr-153`/`pr-2423` 仍因类别或行范围不覆盖漏检，且有未标注的真实问题。这轮只能作为 smoke，不能报告为模型效果结论；
 - 仓库因此把结果表留为占位，不把回放 1.0 写成效果结论；
-- 下一步：30 注入 + 30 真实 PR、3 次重复、baseline 与五组同批运行，替换占位表。
+- 下一步：人工抽查 11 条，补到 10–20 条正例，与 8 条负例合并；再做 3 次重复、baseline 与五组同批运行。候选 manifest 见 [eval-artifacts/httpx-review-commits](eval-artifacts/httpx-review-commits/manifest.json)，smoke 结果见 [eval-artifacts/httpx-core-smoke](eval-artifacts/httpx-core-smoke/manifest.json)。
 
 ## 10. 成本
 

@@ -1,0 +1,261 @@
+{
+  "artifact": "httpx-review-commits",
+  "generated_at": "2026-12-18",
+  "repo": "encode/httpx",
+  "license": "BSD-3-Clause",
+  "source_mode": "github_web_compare",
+  "source_note": "GitHub API 匿名限额被共享 IP 耗尽；改用 PR files/commits/thread 页面和 compare 静态 diff。",
+  "threads_seen": 17,
+  "comments_seen": 30,
+  "cases_selected": 11,
+  "core": {
+    "dataset": "dataset.core.yaml",
+    "dataset_sha256": "46a05d2c9b41a52d1f1a1af08786ceb53d16961d5764fb215c1323c6a6dd2487",
+    "cases": 5,
+    "labels": 5,
+    "categories": [
+      "bug",
+      "performance"
+    ]
+  },
+  "style": {
+    "dataset": "dataset.style.yaml",
+    "dataset_sha256": "89d4ec8145475e7aa1674a78c96df439ca538a58aadc5412a0c6d780aa98a0a0",
+    "cases": 6,
+    "labels": 6,
+    "categories": [
+      "style"
+    ]
+  },
+  "cases": [
+    {
+      "case_id": "pr-153-redundant-write",
+      "subset": "core",
+      "pr_url": "https://github.com/encode/httpx/pull/153",
+      "thread_url": "https://github.com/encode/httpx/pull/153/threads/197663791?rendering_on_files_tab=false",
+      "review_commit": "3cc1964b8462941c4ee695dcecc5ace8e943c703",
+      "review_commit_date": "2019-09-05T17:17:02.000-04:00",
+      "diff_sha256": "cd1d033f875bb5ec5969960275a304fbc75194c70842c31ac7cc2aad41ba76f6",
+      "diff_path": "review-153-3cc1964b.diff",
+      "path": "httpx/dispatch/http2.py",
+      "line": 165,
+      "category": "performance",
+      "severity": "minor",
+      "comment_excerpt": "Why do we still need these 2 lines? As I see it .receive_event will process all write operations inside itself, which means that message about increasing the size of the window will be included in the sending payload. So if the stream is open, then the data will definitely be sent there or even earl",
+      "rationale": "作者明确确认两行写操作多余并删除；属于真实冗余 I/O",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-1349-test-param-http",
+      "subset": "core",
+      "pr_url": "https://github.com/encode/httpx/pull/1349",
+      "thread_url": "https://github.com/encode/httpx/pull/1349/threads/313873283?rendering_on_files_tab=false",
+      "review_commit": "b33d1bfb1c936d516623881e34eb35536befffb5",
+      "review_commit_date": "2020-10-07T19:05:16.000+03:00",
+      "diff_sha256": "8260d5332a78572e43fb56da6331b9577d55ee7c033181ea770d1ee6278ee1f0",
+      "diff_path": "review-1349-b33d1bfb.diff",
+      "path": "tests/models/test_url.py",
+      "line": 302,
+      "category": "bug",
+      "severity": "minor",
+      "comment_excerpt": "The test with this parameter doesn't make sense. Suggested change",
+      "rationale": "reviewer 指出该 IPv4 测试参数没有意义，属于测试有效性缺陷",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-1349-test-param-ipv6",
+      "subset": "core",
+      "pr_url": "https://github.com/encode/httpx/pull/1349",
+      "thread_url": "https://github.com/encode/httpx/pull/1349/threads/313873720?rendering_on_files_tab=false",
+      "review_commit": "61e5b936571c84b683a11eadab400a46c3183e5b",
+      "review_commit_date": "2020-10-07T22:49:53.000+03:00",
+      "diff_sha256": "67e9f9e16aa24965c042023d2c1303297c14ab8882e05459e7edbb662f670b10",
+      "diff_path": "review-1349-61e5b936.diff",
+      "path": "tests/models/test_url.py",
+      "line": 304,
+      "category": "bug",
+      "severity": "minor",
+      "comment_excerpt": "Change this host as the above Suggested change",
+      "rationale": "reviewer 要求修正 IPv6 测试 host，属于测试数据缺陷",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-1469-default-port",
+      "subset": "core",
+      "pr_url": "https://github.com/encode/httpx/pull/1469",
+      "thread_url": "https://github.com/encode/httpx/pull/1469/threads/363711722?rendering_on_files_tab=false",
+      "review_commit": "0e3610c7ddba67e9578771e0705716bfb70f9abb",
+      "review_commit_date": "2021-02-16T19:14:28.000+08:00",
+      "diff_sha256": "25dc7e383ed6095446aa13c68eaa8f83681ab7742b3f13519bfd61ac26d41130",
+      "diff_path": "review-1469-0e3610c7.diff",
+      "path": "httpx/_transports/wsgi.py",
+      "line": 90,
+      "category": "bug",
+      "severity": "major",
+      "comment_excerpt": "I believe we need to handle HTTP (80) vs HTTPS (443). So let's properly compute the default port separately higher up this method…? if port is None : port = { b\"http\" : 80 , b\"https\" : 443 }[ scheme ]",
+      "rationale": "HTTP 80 与 HTTPS 443 默认端口未区分，属于明确行为错误",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-2423-performance",
+      "subset": "core",
+      "pr_url": "https://github.com/encode/httpx/pull/2423",
+      "thread_url": "https://github.com/encode/httpx/pull/2423/threads/682710133?rendering_on_files_tab=false",
+      "review_commit": "becea552195831ba8d65699b0212ada892abea6d",
+      "review_commit_date": "2023-01-10T14:37:23.000Z",
+      "diff_sha256": "1d247e05797b161adda992f5b3c32093313bfdce1eaabc6bd1a10d8c81f81a1d",
+      "diff_path": "review-2423-becea552.diff",
+      "path": "httpx/_decoders.py",
+      "line": 276,
+      "category": "performance",
+      "severity": "minor",
+      "comment_excerpt": "Please correct me if I'm wrong, but it seems like if we do the following: for i in range ( N ): decoder . decode ( \"a\" )",
+      "rationale": "reviewer 用 10 万次 decode 证明二次复杂度，作者确认并重写",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-153-test-group",
+      "subset": "style",
+      "pr_url": "https://github.com/encode/httpx/pull/153",
+      "thread_url": "https://github.com/encode/httpx/pull/153/threads/197711403?rendering_on_files_tab=false",
+      "review_commit": "e9a67d2b70aa8a5fb08f662b380c1cfa30f1b88e",
+      "review_commit_date": "2019-09-05T20:40:07.000-05:00",
+      "diff_sha256": "1d6ea4fe8fc49ec97a14bac70809ac7afca6905e6fd7acd4dc4ea2571edc0d16",
+      "diff_path": "review-153-e9a67d2b.diff",
+      "path": "tests/dispatch/test_http2.py",
+      "line": 82,
+      "category": "style",
+      "severity": "nit",
+      "comment_excerpt": "Can we group these two tests together, like other sync/async pairs? Also the convention in this file seems to be test_async_... for the async test cases. :)",
+      "rationale": "测试分组与命名约定",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-153-doc-comment",
+      "subset": "style",
+      "pr_url": "https://github.com/encode/httpx/pull/153",
+      "thread_url": "https://github.com/encode/httpx/pull/153/threads/197712029?rendering_on_files_tab=false",
+      "review_commit": "e9a67d2b70aa8a5fb08f662b380c1cfa30f1b88e",
+      "review_commit_date": "2019-09-05T20:40:07.000-05:00",
+      "diff_sha256": "1d6ea4fe8fc49ec97a14bac70809ac7afca6905e6fd7acd4dc4ea2571edc0d16",
+      "diff_path": "review-153-e9a67d2b.diff",
+      "path": "httpx/dispatch/http2.py",
+      "line": 118,
+      "category": "style",
+      "severity": "nit",
+      "comment_excerpt": "Just a comprehension note — I’m wondering why this condition indicates that we should wait for the window to be updated? Is it happening when the max outbound limit is 0? Or when we receive no data? Maybe a link to an appropriate section of the HTTP/2 standard could be useful here. We could also use",
+      "rationale": "HTTP/2 window 条件缺少解释",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-780-copy-with",
+      "subset": "style",
+      "pr_url": "https://github.com/encode/httpx/pull/780",
+      "thread_url": "https://github.com/encode/httpx/pull/780/threads/227692642?rendering_on_files_tab=false",
+      "review_commit": "c2d3d6891f35ffc8c16c39b55fdcb93796222cd0",
+      "review_commit_date": "2020-01-19T11:37:02.000Z",
+      "diff_sha256": "c49b4023c316ab697c1ecc3ff689ef83dd3f50cf438356d00094f2584d6d4ac4",
+      "diff_path": "review-780-c2d3d689.diff",
+      "path": "httpx/config.py",
+      "line": 337,
+      "category": "style",
+      "severity": "minor",
+      "comment_excerpt": "Perhaps replace these two lines with ul = url.copy_with(username=None, password=None) ?",
+      "rationale": "用 URL.copy_with 简化代理凭据清理",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-995-typo",
+      "subset": "style",
+      "pr_url": "https://github.com/encode/httpx/pull/995",
+      "thread_url": "https://github.com/encode/httpx/pull/995/threads/267844636?rendering_on_files_tab=false",
+      "review_commit": "54856a4a9978b2e7cda3c54fa1650e02385a0d3d",
+      "review_commit_date": "2020-05-25T10:45:33.000+01:00",
+      "diff_sha256": "810159b40ad22cb27b6e62a360594fa044262752010197821ca0ff732d189614",
+      "diff_path": "review-995-54856a4a.diff",
+      "path": "tests/client/test_client.py",
+      "line": 40,
+      "category": "style",
+      "severity": "nit",
+      "comment_excerpt": "Tiny typo :-) Suggested change",
+      "rationale": "测试命名 typo",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-1130-private-attr",
+      "subset": "style",
+      "pr_url": "https://github.com/encode/httpx/pull/1130",
+      "thread_url": "https://github.com/encode/httpx/pull/1130/threads/290973632?rendering_on_files_tab=false",
+      "review_commit": "24a56ff00fe8649c2820beec806f999453468da1",
+      "review_commit_date": "2020-08-05T15:46:18.000+01:00",
+      "diff_sha256": "6509e2359a4a46a21a579f5921b38fdd572c1cd14756ef43fd6b9700622ca29d",
+      "diff_path": "review-1130-24a56ff0.diff",
+      "path": "httpx/_client.py",
+      "line": 118,
+      "category": "style",
+      "severity": "minor",
+      "comment_excerpt": "Where is self._base_url set/created? I see self.base_url on Line 72 , perhaps that should be privatized?",
+      "rationale": "base_url 属性应使用私有 _base_url",
+      "status": "confirmed_by_assistant"
+    },
+    {
+      "case_id": "pr-1170-test-name",
+      "subset": "style",
+      "pr_url": "https://github.com/encode/httpx/pull/1170",
+      "thread_url": "https://github.com/encode/httpx/pull/1170/threads/292807947?rendering_on_files_tab=false",
+      "review_commit": "7b5b50c25b6ab11df4e3acb8eaccb01a3e88cad5",
+      "review_commit_date": "2020-08-11T20:47:55.000+08:00",
+      "diff_sha256": "1a453f4522a08ea8a20d4d90210da8c77d2d093a340845f7ead72a3fba605103",
+      "diff_path": "review-1170-7b5b50c2.diff",
+      "path": "tests/models/test_requests.py",
+      "line": 76,
+      "category": "style",
+      "severity": "nit",
+      "comment_excerpt": "Let's go for test_ignore_transfer_encoding_if_content_length_exists , and include a docstring linking to the issue that this resolves.",
+      "rationale": "测试命名与 issue docstring",
+      "status": "confirmed_by_assistant"
+    }
+  ],
+  "excluded_threads": [
+    {
+      "thread_id": "197594855",
+      "reason": "目标行是 context，不是新增行；评论是重构建议，不适合作为正例标签"
+    },
+    {
+      "thread_id": "649444544",
+      "reason": "评论时 commit 已被 rebase 掉；后续 commit 仍保留目标行，但无法证明是评论时快照"
+    },
+    {
+      "thread_id": "668247647",
+      "reason": "目标行 splitlines(True) 只存在于旧 thread diff；当前历史中没有可重建的评论时 commit"
+    },
+    {
+      "thread_id": "668247870",
+      "reason": "同上，目标行只存在于旧 thread diff"
+    },
+    {
+      "thread_id": "684146719",
+      "reason": "只有 Suggested change，没有正文，无法可靠归类"
+    }
+  ],
+  "labeling_note": "Candidate labels were semantically reviewed by the assistant and marked confirmed_by_assistant; user spot-check is still recommended before freezing as final human-labeled ground truth.",
+  "evaluation_note": "No model run has been performed on these candidate labels; do not report recall or precision yet.",
+  "confirmation": {
+    "reviewed_at": "2026-12-18",
+    "mode": "assistant_semantic_review",
+    "confirmed": 11,
+    "rejected": 1,
+    "rejected_cases": [
+      {
+        "case_id": "pr-153-frame-size",
+        "thread_id": "197597569",
+        "path": "httpx/dispatch/http2.py",
+        "line": 116,
+        "category": "bug",
+        "severity": "major",
+        "reason": "评论只是询问为什么减 1；-1 是保守帧大小，不能证明是缺陷，后续删除也不等于 bug。"
+      }
+    ],
+    "note": "Comments are human-origin; category/severity were re-checked against the review-time hunk. User spot-check is still recommended."
+  }
+}

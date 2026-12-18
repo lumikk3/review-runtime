@@ -187,18 +187,25 @@ def _snapshot_values(events: list[TraceEvent], name: str) -> list[dict]:
     return values
 
 
-def _iou(a: dict, b: dict) -> float:
-    if a["file"] != b["file"] or a["category"] != b["category"]:
-        return 0.0
+def _overlaps(finding: dict, label: dict) -> bool:
+    if finding["file"] != label["file"] or finding["category"] != label["category"]:
+        return False
+    return max(
+        finding["line_start"], label["line_start"]
+    ) <= min(finding["line_end"], label["line_end"])
+
+
+def _covers(finding: dict, label: dict) -> bool:
+    if finding["file"] != label["file"] or finding["category"] != label["category"]:
+        return False
     intersection = max(
-        0, min(a["line_end"], b["line_end"]) - max(a["line_start"], b["line_start"]) + 1
+        0,
+        min(finding["line_end"], label["line_end"])
+        - max(finding["line_start"], label["line_start"])
+        + 1,
     )
-    union = max(a["line_end"], b["line_end"]) - min(a["line_start"], b["line_start"]) + 1
-    return intersection / union if union else 0.0
-
-
-def _matches(finding: dict, label: dict) -> bool:
-    return _iou(finding, label) > 0.50
+    label_lines = label["line_end"] - label["line_start"] + 1
+    return bool(label_lines and intersection / label_lines >= 0.5)
 
 
 def _score_findings(
@@ -209,12 +216,12 @@ def _score_findings(
     label_count = len(labels)
     matched_labels = {
         index for index, label in enumerate(labels)
-        if any(_matches(finding, label) for finding in findings)
+        if any(_covers(finding, label) for finding in findings)
     }
     matched_label_count = len(matched_labels)
     finding_count = len(findings)
     valid_finding_count = sum(
-        any(_matches(finding, label) for label in labels) for finding in findings
+        any(_overlaps(finding, label) for label in labels) for finding in findings
     )
     false_positive_count = finding_count - valid_finding_count
     line_accurate_count = sum(

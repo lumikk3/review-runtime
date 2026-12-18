@@ -5,13 +5,13 @@
 - 运行时：状态机、上下文预算、错误恢复、幂等、trace/回放/审计。
 - 多角色：三个审查者 + 独立 Verifier + D/Dprime 消融。
 - 协议：MCP stdio/HTTP-SSE、A2A、SKILLS。
-- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、201 测试。
+- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、202 测试。
 - 安全：写操作一次性确认、CI 禁用写、MCP token、日志脱敏、注入/伪造测试。
-- 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、真实/注入数据模板与抓取脚本。
+- 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、`completion_rate`，未完成运行不再污染质量均值。
 - 数据：32 条注入缺陷 + 10 条安全负例（`review_runtime/evals/datasets/injected/`）。
 - 报告评分：`scripts/score_report.py`，带 run_id 校验。
 - 真实评测：手动触发的 `eval-live` workflow，结果写入 job summary 与 artifact。
-- 材料：3 个 case study、10 类失败归因、横向对比、生产化/可观测设计。
+- 材料：5 个 case study、10 类失败归因、横向对比、生产化/可观测设计。
 - Demo：`scripts/demo.ps1` 一键回放 + Dashboard，三张截图与界面轮播。
 - 回归：角色 prompt 契约测试、Demo 资产测试、真实报告评分测试。
 - 聚合：冲突去重、Verifier 幂等、过滤去重后孤儿 verdict。
@@ -20,15 +20,15 @@
 - 数据工具：PR 过滤抓取、HTML 回退、标签审计、标注协议与候选工作表；`--reviewed` 可按仓库抓人工行内 review 评论并导出线索。
 - 候选数据：`reports/datasets/flask-12/` 8 条与 `reports/datasets/pytest-reviewed/` 3 条经人工确认为负例；审计通过。
 - 真实负例评测：修复 diff 截断与 D 组预算后，旧预算下 D 完成率仅 3/24（Flask），pytest 0/9；8 条 D 单次最终完成，平均 98.7k token/PR，17 条 finding 中 11 条是 style/nit。详见案例 04。
+- 真实正例源：筛选 `encode/httpx` 的 31 条 `merged + bug + comments` 候选，验证 8 条有 17 个行内 review thread；但线程全部 resolved，不能直接当最终 diff 标签。详见案例 05。
+- 真实正例候选：按评论时 commit 重建 diff，助手语义复核确认 11 条（5 条核心 bug/performance + 6 条风格）；两份 dataset 均通过 `label_audit --strict`。D/Dprime 预算提高到 300k / 48 步并修复报告 model 元数据后，core smoke 5/5 完成；新三层口径下 recall 0.4、precision 0.107、line_accuracy 0.067，行定位与标签完整性仍需继续修。详见案例 05 与 `docs/eval-artifacts/httpx-review-commits/manifest.json`。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
-| P0 | 给评测加 `completion_rate`，未完成运行不计入质量均值 | D 组完成率与失败分布 |
-| P0 | 4.4GB 外部 Python 进程未复现；保留工具结果上限并持续监控 | 可重复的内存基线 |
+| P0 | 人工抽查 11 条真实正例标签的 category/severity 与评论有效性 | 通过复核的 core/style dataset |
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
-| P0 | 用 `--reviewed` 抓 10 条有人工评论的候选并标注 | 通过 label_audit 的第一批真实数据；评论只作线索 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
 | P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |
 | P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |

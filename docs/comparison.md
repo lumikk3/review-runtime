@@ -57,7 +57,7 @@
 1. **同模型、同 temperature、同数据集**：使用 `--dataset` 指向同一份人工标注 YAML。
 2. **同输入**：每个实现都只拿 unified diff，不允许额外读取标注。
 3. **至少 3 次重复**：用 `--repeats 3`，报告均值和 bootstrap 95% 区间。
-4. **同指标**：用 `scripts/score_report.py` 或 `review_runtime.evals.metrics`，按文件 + 类别 + 行号 IoU > 0.50 匹配。
+4. **同指标**：用 `scripts/score_report.py` 或 `review_runtime.evals.metrics`，按文件 + 类别匹配；recall 要求覆盖至少一半 label 行，precision 要求至少一行重叠，line accuracy 要求完整落入。
 5. **明确对比层级**：
    - “开箱对比”：框架默认能力 vs 本运行时；
    - “等价对比”：在框架里补齐 trace、预算、权限、Verifier 后再比。
