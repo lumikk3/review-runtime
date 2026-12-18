@@ -16,6 +16,26 @@ powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 
 演示时第一句话必须是：“这是回放，用来展示运行时机制，不是效果结论。” 否则面试官会误以为这是真实模型效果。
 
+## 0.1 真实结果 Demo（需要本地已有评测输出）
+
+如果已经跑过 `scripts/evaluate.py`，可以直接从真实运行启动 Dashboard：
+
+```powershell
+python scripts/demo_real.py --list
+python scripts/demo_real.py
+```
+
+脚本只扫描 `reports/eval-*/reports/*.json`，挑一条 `live` / `live_labeled`、已完成的
+真实运行；默认优先选择带 test_auditor 命中（`test-param-redundant`）的 Dprecision case。
+它会打印 run_id、模型、prompt 版本和深链，然后启动只读控制台。没有真实结果时直接报错，
+不会用回放冒充。
+
+演示时第一句话改成：“这是真实模型在公开 PR 上的单次运行；它能说明链路和输出形态，
+但单次、18 case 的样本量不足以证明稳定增益。”
+
+当前本地推荐 case：`review-67e9f9e16aa24965-dprecision`（`pr-1349-ipv6`），
+test_auditor 找到测试参数化标签，同时报告里还有未命中的噪音，适合讲“成功与代价”。
+
 ## 1. 本地 Dashboard
 
 先产生一次真实 run（或回放 run）：

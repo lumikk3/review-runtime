@@ -5,7 +5,7 @@
 - 运行时：状态机、上下文预算、错误恢复、幂等、trace/回放/审计。
 - 多角色：三个审查者 + 独立 Verifier + D/Dprime 消融。
 - 协议：MCP stdio/HTTP-SSE、A2A、SKILLS。
-- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、205 测试。
+- 工程：ruff / mypy / coverage CI、Docker 沙箱、Dashboard、211 测试。
 - 安全：写操作一次性确认、CI 禁用写、MCP token、日志脱敏、注入/伪造测试。
 - 评测：one-shot baseline、重复运行、bootstrap CI、配对比较、价格配置、`completion_rate`，未完成运行不再污染质量均值。
 - 数据：32 条注入缺陷 + 10 条安全负例（`review_runtime/evals/datasets/injected/`）。
@@ -34,7 +34,7 @@
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
 | P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |
-| P1 | 一个 LangGraph 等价实现 | 同数据集、同指标、同 prompt 的横向对比 |
+| P1 | LangGraph 18 case 全量对比（实现与 n=1 pilot 已完成，还差全量跑批） | 同指标、同评分脚本的框架对比表 |
 | P1 | 真实 run 的录屏（不是截图轮播） | README demo 区 |
 | P1 | 第二人盲标与标注一致性检查 | 降低作者偏见 |
 | P2 | memory / 团队规则检索 | 有 A/B 数据再上线 |

@@ -10,10 +10,11 @@
 
 ## 先看结论（2026-12-18）
 
-- **机制与工程完成度可以作为面试材料**：205 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
+- **机制与工程完成度可以作为面试材料**：211 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
 - **真实效果证据开始有 pilot，但仍不够**：确定性回放只证明链路正确；真实模型目前有 `minimal.diff` 五组单次试点、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot（8/8 完成、17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major）。n=8、单次、无 baseline，只能作为误报线索，不能当召回率或幻觉率。负例索引见 [manifest](docs/eval-artifacts/real-pr-8/manifest.json)；正例已按评论时 commit 生成 10 条核心 bug/performance + 6 条风格标签，全部由项目作者逐条人工确认（`confirmed_by_human`）；与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结数据集，core smoke 在 300k / 48 步下 5/5 完成，但 recall 0.4、precision 0.107：多条 finding 与标签同区域却类别/行范围不一致，且存在未标注的真实问题，不能当效果结论，见 [案例 05](docs/case-studies/05-real-pr-source-selection.md)。
 - 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实 PR 已有 10 条正例 + 8 条负例。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格；下方是 formal-v2 的单次结果，不是重复实验。
 - **精度消融只解决了一部分问题**：Dprecision 去掉 style、合并同区 security 重复判断并增加 test_auditor 后，precision / FP / 负例静默相对 D 显著改善，但与 baseline 的差距只是不再显著；recall 区间仍跨 0 / 触及 0，17/18 完成，token 是 baseline 的 10 倍，仍不能宣称整体更好，见 [案例 08](docs/case-studies/08-dprecision-ablation.md)。
+- **横向对比开始有实跑**：LangGraph 多角色实现已落地，`pr-153` 单 case pilot 用 41k token 找回标签，但 8 条 finding 中 7 条误报；n=1 只能做实现验证，不能当组间结论，见 [案例 09](docs/case-studies/09-langgraph-pilot.md)。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
 - 横向对比、案例、失败分析、生产化与可观测设计已单独成文，见文末文档索引。
 
@@ -36,6 +37,17 @@ powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 ```
 
 脚本会跑一次离线回放评审并启动 Dashboard。第一句话必须说明：**这是回放，用来展示运行时机制，不是效果结论。**
+
+如果本地已经跑过真实评测，可以改用真实结果 Demo：
+
+```powershell
+python scripts/demo_real.py --list
+python scripts/demo_real.py
+```
+
+它只挑选 `live` / `live_labeled`、已完成的报告，默认优先展示 test_auditor 找到
+`pr-1349-ipv6` 测试参数化标签的 Dprecision case，并打印 Dashboard 深链。真实单次运行
+能说明链路和输出形态，但仍不能当稳定效果结论。
 
 ![Dashboard 总览](docs/screenshots/dashboard.png)
 
@@ -282,7 +294,7 @@ A 的 `off` 只表示不执行主动摘要与裁剪；token 硬上限和 overflo
 
 一句话：框架解决“怎么编排”，这个项目解决“评审策略怎么被审计”。确定性聚合、Verifier 独立性、预算水位、写操作门禁、trace/replay 契约，换框架后仍要自己写；LLM、HTTP、MCP/A2A 这些通用层则直接复用现成库。
 
-完整能力矩阵、代码量对比、公平对比协议和面试问答见 [docs/comparison.md](docs/comparison.md)。最小 one-shot 下界在 [benchmarks/naive_review.py](benchmarks/naive_review.py)（87 行）。当前没有同数据集框架实跑数字，文档里已明确标注这一点。
+完整能力矩阵、代码量对比、公平对比协议和面试问答见 [docs/comparison.md](docs/comparison.md)。最小 one-shot 下界在 [benchmarks/naive_review.py](benchmarks/naive_review.py)（87 行）。LangGraph 多角色近似实现已落地在 [benchmarks/langgraph_multi_role.py](benchmarks/langgraph_multi_role.py)，目前只有 `pr-153` 单 case pilot（41,006 token、8 条 finding、1 条命中），全量 18 case 尚未跑；pilot 见 [案例 09](docs/case-studies/09-langgraph-pilot.md)，不能当组间结论。
 
 ## 设计取舍
 

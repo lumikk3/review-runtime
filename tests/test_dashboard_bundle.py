@@ -229,3 +229,58 @@ def test_dashboard_api_health(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_build_bundle_finds_eval_trace_under_traces_subdir(tmp_path):
+    root = tmp_path / "project"
+    trace = {
+        "type": "trace_event",
+        "event": {
+            "run_id": "review-nested-dprecision",
+            "step": 1,
+            "role": "orchestrator",
+            "phase": "ACT",
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "tool": "parse_diff",
+            "args_hash": "abc123",
+            "result_size": 42,
+            "latency_ms": 12.5,
+            "error_code": None,
+            "budget_level": "normal",
+            "context_watermark": 0.2,
+        },
+    }
+    checkpoint = {
+        "type": "checkpoint",
+        "run_id": "review-nested-dprecision",
+        "state": {"step": 1, "stop_reason": "completed", "phase": "DONE"},
+        "board": {
+            "hunks": [], "findings": [], "verdicts": [],
+            "decisions": [], "conflicts": [],
+        },
+    }
+    _write(
+        root / "traces" / "eval-formal" / "review-nested-dprecision.jsonl",
+        json.dumps(trace) + "\n" + json.dumps(checkpoint) + "\n",
+    )
+    _write(
+        root / "reports" / "eval-formal" / "reports" / "review-nested-dprecision.json",
+        json.dumps({
+            "run_id": "review-nested-dprecision",
+            "group": "Dprecision",
+            "stop_reason": "completed",
+            "findings": [{"id": "f1", "file": "a.py", "line_start": 1,
+                          "line_end": 1, "category": "bug", "severity": "minor"}],
+            "verdicts": [],
+            "conflicts": [],
+            "metadata": {"evaluation_mode": "live"},
+        }),
+    )
+    bundle = build_bundle([root])
+    run = bundle["runs"][0]
+    assert run["id"] == "review-nested-dprecision"
+    assert run["trace_file"].endswith("review-nested-dprecision.jsonl")
+    assert run["group"] == "Dprecision"
+    assert run["summary"]["findings"] == 1
+    assert run["provenance"]["mode"] == "live"

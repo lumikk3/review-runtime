@@ -36,6 +36,9 @@ dev = [
     "mypy>=1.10",
     "types-PyYAML>=6",
 ]
+comparison = [
+    "langgraph>=1.0,<2",
+]
 
 [project.urls]
 Homepage = "https://github.com/lumikk3/review-runtime"

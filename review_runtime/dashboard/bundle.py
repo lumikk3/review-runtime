@@ -34,6 +34,7 @@ _BEARER = re.compile(r"Bearer\s+[A-Za-z0-9._\-]{8,}")
 PROVENANCE_LABELS = {
     "deterministic_replay": ("脚本回放", "warn"),
     "synthetic_live_model": ("合成数据 + 真实模型", "group"),
+    "live": ("真实模型运行", "ok"),
     "live_labeled": ("真实模型 / 已标注", "ok"),
     "real_pr_demo": ("真实 PR 演示", "group"),
     "fault_injection": ("故障注入测试", "bad"),
@@ -45,6 +46,7 @@ PROVENANCE_LABELS = {
 PROVENANCE_DESCRIPTIONS = {
     "deterministic_replay": "模型响应来自固定脚本或回放夹具，用于验证 Runtime 状态机、工具分发、预算、恢复和聚合，不代表真实模型准确率。",
     "synthetic_live_model": "输入是合成代码片段，但由真实模型生成；可观察模型行为，仍不等同于真实 PR 分布。",
+    "live": "使用真实模型运行；是否有人工标签、能否计算严格召回率取决于对应数据集。",
     "live_labeled": "使用真实模型和带人工标签的数据集；结论仍需结合样本量、重复次数和置信区间。",
     "real_pr_demo": "来自真实 PR 的集成演示；若没有逐条人工标注，不能直接计算严格召回率或精确率。",
     "fault_injection": "主动注入故障以验证解析容错、退避、权限、幂等和熔断等恢复能力，不是业务代码缺陷列表。",
@@ -131,8 +133,12 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def _group_of(run_id: str) -> str | None:
     tail = run_id.rsplit("-", 1)[-1].lower()
-    if tail in {"a", "b", "c", "d", "dprime"}:
-        return "D'" if tail == "dprime" else tail.upper()
+    if tail in {"a", "b", "c", "d", "dprime", "dprecision"}:
+        if tail == "dprime":
+            return "D'"
+        if tail == "dprecision":
+            return "Dprecision"
+        return tail.upper()
     return None
 
 
@@ -294,8 +300,12 @@ def _find_traces(root: Path) -> list[Path]:
     for base in candidates:
         if not base.exists():
             continue
-        files.extend(base.rglob("traces/*.jsonl"))
-        files.extend(base.glob("traces/*.jsonl"))
+        if base.name == "traces":
+            # evaluate.py 把 trace 写到 traces/eval-*/run.jsonl。
+            files.extend(base.rglob("*.jsonl"))
+        else:
+            files.extend(base.rglob("traces/*.jsonl"))
+            files.extend(base.glob("traces/*.jsonl"))
     # 去重并排除临时目录
     unique = {p.resolve(): p for p in files if p.is_file()}
     return sorted(unique.values(), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -409,7 +419,10 @@ def classify_run(run: dict[str, Any], replay_ids: set[str] | None = None) -> dic
     if run.get("id") in (replay_ids or set()):
         return provenance("deterministic_replay")
     if run.get("report"):
-        report_mode = (run.get("report") or {}).get("evaluation_mode")
+        report = run.get("report") or {}
+        report_mode = report.get("evaluation_mode")
+        if not report_mode:
+            report_mode = (report.get("metadata") or {}).get("evaluation_mode")
         if report_mode in PROVENANCE_LABELS:
             return provenance(str(report_mode))
     return provenance("local_or_ci")
@@ -630,6 +643,8 @@ def scan_root(label: str, root: Path) -> dict[str, Any]:
             run["report_path"] = report["path"]
             data = report["data"]
             run["report"] = data
+            if data.get("group"):
+                run["group"] = data["group"]
             metrics = data.get("metrics") or {}
             summary = run.setdefault("summary", {})
             summary.update({

@@ -80,6 +80,24 @@ python scripts/evaluate.py --dataset review_runtime/evals/real_pilot/dataset.yam
 
 把框架输出规范化成 `{"findings": [...]}` 后，同样可以用 `score_report.py` 打分。这样对比的是**同一把尺子**，而不是各自的日志格式。
 
+已落地的 LangGraph 近似实现：
+
+```powershell
+python -m pip install -e ".[comparison]"
+python benchmarks/langgraph_multi_role.py `
+  --dataset reports/datasets/formal-v2/dataset.yaml `
+  --out reports/eval-langgraph-multi-role `
+  --reference reports/eval-formal-v2-baseline-d/evaluation.json `
+  --concurrency 1
+```
+
+它用 LangGraph `StateGraph` 把 `bug_hunter`、`security_auditor`、`style_perf_auditor`
+三个角色 fan-out，再复用本项目的确定性去重。当前只跑了 `pr-153` 单 case pilot：
+LangGraph 41,006 token、8 条 finding、1 条命中；同 case 的 Dprecision 是 234,722 token、
+2 条 finding、1 条命中。n=1，不能当组间结论，详见
+[案例 09](case-studies/09-langgraph-pilot.md) 与
+[artifact](eval-artifacts/langgraph-pilot/manifest.json)。
+
 ## 5. 什么时候我会选框架
 
 - 目标是快速验证一个通用 agent 产品，流程还会频繁改；
@@ -106,7 +124,7 @@ python scripts/evaluate.py --dataset review_runtime/evals/real_pilot/dataset.yam
 
 **问：怎么证明自研不是自我感觉良好？**
 
-答：用同一数据集、同一模型、同一指标跑 baseline 和本运行时，报告置信区间；如果区间跨 0，就如实写“没有观察到稳定增益”。仓库已经提供 `--baseline`、`--repeats`、`score_report.py` 和手动触发的真实评测 workflow，并在 18 case formal-v2 上跑过单次 baseline + D；目前缺的是重复实验、Dprime 与框架同批对比。
+答：用同一数据集、同一模型、同一指标跑 baseline 和本运行时，报告置信区间；如果区间跨 0，就如实写“没有观察到稳定增益”。仓库已经提供 `--baseline`、`--repeats`、`score_report.py` 和手动触发的真实评测 workflow，并在 18 case formal-v2 上跑过单次 baseline + D + Dprecision。LangGraph 已有一个可运行的多角色实现和 `pr-153` 单 case pilot；全量 18 case 和 CrewAI/AutoGen 同批数字仍未跑。
 
 **问：框架有 checkpoint，为什么还要自己做 replay？**
 
@@ -114,8 +132,11 @@ python scripts/evaluate.py --dataset review_runtime/evals/real_pilot/dataset.yam
 
 ## 7. 局限
 
-- 目前没有 LangGraph/CrewAI/AutoGen 的同数据集实跑数字；第 2 节是能力分析，不是性能结论。
-- 真实模型只有 n=1 的 pilot，不能据此宣称“比框架好”。
+- 只有 LangGraph 一个框架的可运行实现和 n=1 pilot；CrewAI/AutoGen 仍只有能力分析，没有同数据集数字。
+- LangGraph 版是多角色近似实现：没有工具、上下文预算、独立 Verifier、写门禁，不能和 D/Dprecision 当等价对比。
+- pilot 单 case 耗时 424 秒，3 路并发时出现角色超时；全量 18 case 预计约 2.1 小时，本次未跑。
+- 真实模型只有 n=1 的 pilot 和 formal-v2 单次结果，不能据此宣称“比框架好”。
 - 公平对比需要把框架版本、依赖版本、prompt 和模型快照一起记录，否则不可复现。
 
-如果后续要补实跑，最小交付是：一个 LangGraph 等价实现、同一份 30+ 条标注集、3 次重复、同一评分脚本，以及一份包含失败案例的对比报告。
+如果后续要补全量，最小交付是：同一份 18 case 标注集、至少 3 次重复、同一评分脚本，
+以及一份包含超时/parse error/误报的对比报告。不要用单 case 的 41k token 去证明全量成本更低。

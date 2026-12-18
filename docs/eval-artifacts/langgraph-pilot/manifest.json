@@ -1,0 +1,92 @@
+{
+  "artifact": "langgraph-pilot",
+  "generated_at": "2026-12-18",
+  "evaluation_mode": "live_labeled",
+  "pilot": true,
+  "dataset": "reports/datasets/formal-v2/dataset.yaml",
+  "dataset_sha256": "2035c1187d1df50cfada155b3d003bc47db578bd46d5e72a109e5b5c8e080aa1",
+  "model": "deepseek-v4.1-flash",
+  "langgraph_version": "1.3.4",
+  "prompt_version": "2026-12-18-r1",
+  "comparison_prompt_versions": {
+    "oneshot": "2026-12-17-r1",
+    "D": "2026-12-17-r1",
+    "Dprecision": "2026-12-18-r1",
+    "LangGraph": "2026-12-18-r1"
+  },
+  "implementation": {
+    "file": "benchmarks/langgraph_multi_role.py",
+    "framework": "LangGraph StateGraph",
+    "roles": [
+      "bug_hunter",
+      "security_auditor",
+      "style_perf_auditor"
+    ],
+    "graph": "START -> three role nodes -> deterministic merge -> END",
+    "concurrency": 1,
+    "tools": false,
+    "context_budget": false,
+    "verifier": false,
+    "write_gating": false,
+    "dedupe": "reuses review_runtime.aggregation.report.resolve_conflicts",
+    "prompt": "existing role prompt files plus a no-tools JSON output contract"
+  },
+  "case": {
+    "case_id": "pr-153-redundant-write",
+    "label": "httpx/dispatch/http2.py:165 performance/minor",
+    "langgraph": {
+      "findings": 8,
+      "raw_findings": 9,
+      "merged_findings": 8,
+      "valid_findings": 1,
+      "false_positives": 7,
+      "recall": 1.0,
+      "precision": 0.125,
+      "line_accuracy": 0.0,
+      "cumulative_tokens": 41006,
+      "wall_ms": 424116.4
+    },
+    "baseline_same_case": {
+      "findings": 3,
+      "valid_findings": 0,
+      "recall": 0.0,
+      "precision": 0.0,
+      "cumulative_tokens": 21833
+    },
+    "D_same_case": {
+      "findings": 6,
+      "valid_findings": 1,
+      "recall": 1.0,
+      "precision": 0.16666666666666666,
+      "cumulative_tokens": 222241
+    },
+    "Dprecision_same_case": {
+      "findings": 2,
+      "valid_findings": 1,
+      "recall": 1.0,
+      "precision": 0.5,
+      "cumulative_tokens": 234722
+    }
+  },
+  "finding_roles": {
+    "bug_hunter": 3,
+    "style_perf_auditor": 5,
+    "security_auditor": 0
+  },
+  "interpretation": "LangGraph orchestration recovered the single label at 41k tokens, far below D/Dprecision, but produced 7 false positives and no Verifier. This pilot shows that graph orchestration alone does not provide review precision, budget control, or tool-based evidence.",
+  "full_run_estimate": {
+    "cases": 18,
+    "calls_per_case": 3,
+    "observed_wall_per_case_s": 424,
+    "estimated_wall_hours": 2.1,
+    "note": "Three long role calls per case; the full 18-case run was not started in this session."
+  },
+  "caveats": [
+    "Single-case pilot; no aggregate comparison or confidence interval claim.",
+    "LangGraph implementation is an approximation: no tools, context budget, independent Verifier, or write gating.",
+    "The graph reuses this project's role prompts and deterministic dedupe; it is not an independent reimplementation.",
+    "The no-tools output contract and prompt version 2026-12-18-r1 differ from the older baseline/D runs.",
+    "Observed wall time is dominated by model latency; three concurrent role calls caused timeouts, so the pilot used concurrency 1."
+  ],
+  "local_output": "reports/eval-langgraph-smoke/"
+}
