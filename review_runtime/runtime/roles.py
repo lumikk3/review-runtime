@@ -73,6 +73,10 @@ ROLE_SPECS: dict[str, RoleSpec] = {
             "get_team_rules", "emit_finding",
         }), 8,
     ),
+    "test_auditor": RoleSpec(
+        "test_auditor", "roles/test_auditor.md",
+        frozenset({"list_hunks", "read_file_context", "emit_finding"}), 8,
+    ),
     "verifier": RoleSpec(
         "verifier", "roles/verifier.md",
         frozenset({"list_hunks", "fetch_original", "verify_finding"}), 4,
@@ -351,7 +355,15 @@ async def _run_role(role: str, messages: list[Message], client: LLMClient,
 async def run_multi_role(diff: str, config: Config, client: LLMClient,
                          trace: TraceWriter, state: RunState, board: Blackboard,
                          store: ContentStore) -> ReviewReport:
-    from review_runtime.aggregation.report import build_report, resolve_conflicts
+    from review_runtime.aggregation.report import (
+        apply_precision_filters,
+        build_report,
+        resolve_conflicts,
+    )
+
+    reviewer_roles = list(_REVIEWER_ROLES)
+    if config.test_auditor:
+        reviewer_roles.append("test_auditor")
 
     semaphore = asyncio.Semaphore(CONCURRENCY)
     histories: dict[str, list[Message]] = {}
@@ -371,9 +383,9 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
                 return exc
 
     reviewer_results = await asyncio.gather(
-        *(bounded(role) for role in _REVIEWER_ROLES)
+        *(bounded(role) for role in reviewer_roles)
     )
-    for role, result in zip(_REVIEWER_ROLES, reviewer_results, strict=True):
+    for role, result in zip(reviewer_roles, reviewer_results, strict=True):
         if isinstance(result, Exception):
             board.conflicts.append({
                 "finding_id": f"missing_role:{role}",
@@ -387,6 +399,13 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
         state.step += result.step
     if ledger[0] >= state.token_budget:
         state.stop_reason = "budget_exceeded"
+
+    if config.precision_mode:
+        before = len(board.findings)
+        board.findings[:] = apply_precision_filters(board.findings)
+        dropped = before - len(board.findings)
+        if dropped:
+            board.decisions.append(f"precision_filter:dropped={dropped}")
 
     ref_id = _original_ref(board)
     if ref_id is None:
@@ -446,6 +465,13 @@ async def run_multi_role(diff: str, config: Config, client: LLMClient,
     resolved_findings, detected_conflicts = resolve_conflicts(
         board.findings, board.verdicts
     )
+    if config.precision_mode:
+        before = len(resolved_findings)
+        resolved_findings = apply_precision_filters(resolved_findings)
+        if len(resolved_findings) != before:
+            board.decisions.append(
+                f"precision_filter_post_resolve:dropped={before - len(resolved_findings)}"
+            )
     board.findings[:] = resolved_findings
     board.conflicts[:] = manual_conflicts
     for conflict in detected_conflicts:

@@ -40,6 +40,32 @@ def setup_runtime(tmp_path):
     )
 
 
+def test_test_auditor_is_limited_to_test_bug_findings(tmp_path) -> None:
+    state, board, store = setup_runtime(tmp_path)
+
+    non_test = asyncio.run(dispatch(
+        "test_auditor", "emit_finding", finding_args(category="bug"),
+        state, board, store,
+    ))
+    assert not non_test.ok
+    assert non_test.error["code"] == "INVALID_ARG"
+
+    wrong_category = asyncio.run(dispatch(
+        "test_auditor", "emit_finding",
+        finding_args(file="tests/test_url.py"), state, board, store,
+    ))
+    assert not wrong_category.ok
+    assert wrong_category.error["code"] == "INVALID_ARG"
+
+    valid = asyncio.run(dispatch(
+        "test_auditor", "emit_finding",
+        finding_args(file="tests/test_url.py", category="bug"),
+        state, board, store,
+    ))
+    assert valid.ok
+    assert board.findings[0].author_role == "test_auditor"
+
+
 def test_registry_has_twelve_tools_and_role_schemas() -> None:
     assert len(REGISTRY) == 12
     assert set(REGISTRY) == {

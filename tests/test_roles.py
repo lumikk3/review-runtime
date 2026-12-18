@@ -99,10 +99,13 @@ def test_publish_deduplicates_same_conflict() -> None:
 def test_role_specs_match_m5_tool_boundaries() -> None:
     assert set(ROLE_SPECS) == {
         "orchestrator", "bug_hunter", "security_auditor",
-        "style_perf_auditor", "verifier",
+        "style_perf_auditor", "test_auditor", "verifier",
     }
     assert ROLE_SPECS["orchestrator"].max_steps == 8
     assert ROLE_SPECS["verifier"].max_steps == 4
+    assert ROLE_SPECS["test_auditor"].allowed_tools == frozenset({
+        "list_hunks", "read_file_context", "emit_finding",
+    })
     assert "emit_finding" not in ROLE_SPECS["orchestrator"].allowed_tools
     assert ROLE_SPECS["verifier"].allowed_tools == frozenset({
         "list_hunks", "fetch_original", "verify_finding",

@@ -384,6 +384,8 @@ async def _run_review_impl(diff: str, config: Config, client: LLMClient,
     # 否则同一个 run 的两次读取会得到不同报告。
     if not state.metadata:
         state.metadata.update(report_metadata(diff, client, config.group))
+    state.metadata["precision_mode"] = config.precision_mode
+    state.metadata["test_auditor"] = config.test_auditor
     messages = _initial_messages(diff, board, resumed)
     if experiment["multi_role"]:
         from review_runtime.runtime.roles import reviewer_messages

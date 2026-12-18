@@ -32,6 +32,23 @@ def is_duplicate(a: Finding, b: Finding) -> bool:
     ) or bool(a.rule_id and a.rule_id == b.rule_id and a.file == b.file)
 
 
+def apply_precision_filters(findings: list[Finding]) -> list[Finding]:
+    """Dprecision 消融：去掉 style 噪音，并合并同区的 security/bug 重复判断。"""
+    filtered = [finding for finding in findings if finding.category != "style"]
+    bugs = [finding for finding in filtered if finding.category == "bug"]
+    merged: list[Finding] = []
+    for finding in filtered:
+        if finding.category == "security" and any(
+            bug.file == finding.file
+            and iou(finding, bug) > 0.5
+            and _SEVERITY_RANK[finding.severity] <= _SEVERITY_RANK[bug.severity]
+            for bug in bugs
+        ):
+            continue
+        merged.append(finding)
+    return merged
+
+
 def _conflict_label(conflict: object) -> str:
     """冲突条目可能是 dict，也可能是模型直接吐出来的字符串，这里统一取个可读标签。"""
     if isinstance(conflict, dict):

@@ -264,9 +264,24 @@ def evaluate(
                 run_oneshot(diff, client, trace, run_id=run_id)
             )
         else:
+            group_config = GROUP_CONFIGS[group]
             report = asyncio.run(
                 run_review(
-                    diff, Config(group=group), client, trace, run_id=run_id,
+                    diff,
+                    Config(
+                        group=group,
+                        precision_mode=(
+                            bool(group_config.get("precision_mode"))
+                            and not is_sample
+                        ),
+                        test_auditor=(
+                            bool(group_config.get("test_auditor"))
+                            and not is_sample
+                        ),
+                    ),
+                    client,
+                    trace,
+                    run_id=run_id,
                 )
             )
         write_report(report, output / "reports")

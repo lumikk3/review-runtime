@@ -279,8 +279,24 @@ def run_experiments(groups: tuple[str, ...], dataset: str | None,
                     run_id, data_dir=data_dir, trace_dir=traces
                 )
             client = DiskCachingClient(base_client, data_dir / "llm_cache")
+            group_config = GROUP_CONFIGS[group]
             report = asyncio.run(
-                run_review(diff, Config(group=group), client, trace)
+                run_review(
+                    diff,
+                    Config(
+                        group=group,
+                        precision_mode=(
+                            bool(group_config.get("precision_mode"))
+                            and not is_sample
+                        ),
+                        test_auditor=(
+                            bool(group_config.get("test_auditor"))
+                            and not is_sample
+                        ),
+                    ),
+                    client,
+                    trace,
+                )
             )
             events = trace.events(run_id)
             state, board = trace.resume(run_id)

@@ -40,7 +40,7 @@ async def test_disk_cache_is_shared_across_client_instances(tmp_path) -> None:
 
 
 def test_group_configs_change_only_the_declared_variable() -> None:
-    assert tuple(GROUP_CONFIGS) == ("A", "B", "C", "D", "Dprime")
+    assert tuple(GROUP_CONFIGS) == ("A", "B", "C", "D", "Dprime", "Dprecision")
     assert GROUP_CONFIGS["A"] == {
         "multi_role": False, "context_budget": False,
         "self_review_rounds": 0, "verifier_independent": None,
@@ -54,6 +54,9 @@ def test_group_configs_change_only_the_declared_variable() -> None:
     assert GROUP_CONFIGS["Dprime"]["verifier_independent"] is False
     assert GROUP_CONFIGS["Dprime"]["token_budget"] == 300_000
     assert GROUP_CONFIGS["Dprime"]["max_steps"] == 48
+    assert GROUP_CONFIGS["Dprecision"]["verifier_independent"] is True
+    assert GROUP_CONFIGS["Dprecision"]["precision_mode"] is True
+    assert GROUP_CONFIGS["Dprecision"]["test_auditor"] is True
 
 
 def test_disk_cache_client_exposes_model(tmp_path) -> None:
@@ -67,7 +70,7 @@ def test_disk_cache_client_exposes_model(tmp_path) -> None:
     assert cached.model == "test-model"
 
 
-def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
+def test_runner_writes_eighteen_independent_traces_and_metrics_cli_reads_them(
     tmp_path, monkeypatch, capsys
 ) -> None:
     monkeypatch.chdir(tmp_path)
@@ -82,9 +85,9 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
     assert result["evaluation_mode"] == "deterministic_replay"
     assert result["is_real_model"] is False
     assert result["metric_schema_version"] == 2
-    assert len(result["runs"]) == 15
-    assert len(list(traces.glob("*.jsonl"))) == 15
-    assert len({run["run_id"] for run in result["runs"]}) == 15
+    assert len(result["runs"]) == 18
+    assert len(list(traces.glob("*.jsonl"))) == 18
+    assert len({run["run_id"] for run in result["runs"]}) == 18
     assert set(result["group_summaries"]) == set(GROUP_CONFIGS)
     for run in result["runs"]:
         assert tuple(run["metrics"]) == METRIC_KEYS
@@ -95,7 +98,7 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
         assert Path(run["trace"]).is_file()
     saved = json.loads((out / "experiments.json").read_text(encoding="utf-8"))
     assert saved["warning"] == SAMPLE_WARNING
-    assert len(saved["runs"]) == 15
+    assert len(saved["runs"]) == 18
 
     by_case_group = {(run["case_id"], run["group"]): run for run in result["runs"]}
     assert by_case_group[("minimal-security", "A")]["metrics"]["recall"] == 1.0
@@ -126,7 +129,7 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
         (run["case_id"], run["group"]): run for run in rerun["runs"]
     }
     assert rerun_by_case_group[("minimal-security", "D")]["metrics"]["recall"] == 1.0
-    assert len(list(traces.glob("*.jsonl"))) == 15
+    assert len(list(traces.glob("*.jsonl"))) == 18
 
     monkeypatch.setattr(sys, "argv", [
         "metrics", "--from-trace", str(traces), "--dataset", str(SAMPLE_DATASET),
@@ -134,7 +137,7 @@ def test_runner_writes_fifteen_independent_traces_and_metrics_cli_reads_them(
     metrics_main()
     cli_result = json.loads(capsys.readouterr().out)
     assert cli_result["warning"] == SAMPLE_WARNING
-    assert len(cli_result["runs"]) == 15
+    assert len(cli_result["runs"]) == 18
     assert all(
         tuple(run["metrics"]) == METRIC_KEYS for run in cli_result["runs"]
     )
@@ -154,8 +157,8 @@ def test_builtin_twelve_case_dataset_replays_all_groups_offline(
 
     assert result["warning"] == SAMPLE_WARNING
     assert result["evaluation_mode"] == "deterministic_replay"
-    assert len(result["runs"]) == 60
-    assert len(list(traces.glob("*.jsonl"))) == 60
+    assert len(result["runs"]) == 72
+    assert len(list(traces.glob("*.jsonl"))) == 72
     assert set(result["group_summaries"]) == set(GROUP_CONFIGS)
     for summary in result["group_summaries"].values():
         # 9 个正例全部命中；3 个负例不再以 recall=0 混入分母。

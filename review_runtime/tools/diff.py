@@ -15,10 +15,10 @@ from review_runtime.runtime.tools import register
 ORIGINAL_DIFF_PREFIX = "original_diff_ref:"
 ALL_ROLES = frozenset({
     "orchestrator", "bug_hunter", "security_auditor",
-    "style_perf_auditor", "verifier",
+    "style_perf_auditor", "test_auditor", "verifier",
 })
 REVIEWER_ROLES = frozenset({
-    "bug_hunter", "security_auditor", "style_perf_auditor",
+    "bug_hunter", "security_auditor", "style_perf_auditor", "test_auditor",
 })
 
 

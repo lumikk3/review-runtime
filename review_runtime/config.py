@@ -3,7 +3,7 @@ from dataclasses import dataclass
 PYTHON_MIN = "3.11"
 
 # prompt 变更后必须手动递增；评测结果会记录该版本，便于回归对比。
-PROMPT_VERSION = "2026-12-17-r1"
+PROMPT_VERSION = "2026-12-18-r1"
 
 TOKEN_BUDGET = 32_000
 MAX_STEPS = 20
@@ -46,6 +46,8 @@ class Config:
     max_steps: int = MAX_STEPS
     group: str = "A"
     llm_model: str = "gpt-4o-mini"
+    precision_mode: bool = False
+    test_auditor: bool = False
 
 
 GROUP_CONFIGS: dict[str, dict[str, bool | int | None]] = {
@@ -70,5 +72,12 @@ GROUP_CONFIGS: dict[str, dict[str, bool | int | None]] = {
         "multi_role": True, "context_budget": True,
         "self_review_rounds": 0, "verifier_independent": False,
         "token_budget": 300_000, "max_steps": 48,
+    },
+    # 精度消融组：与 D 相同的多角色与预算，只增加运行时输出过滤和测试审查角色。
+    "Dprecision": {
+        "multi_role": True, "context_budget": True,
+        "self_review_rounds": 0, "verifier_independent": True,
+        "token_budget": 300_000, "max_steps": 48,
+        "precision_mode": True, "test_auditor": True,
     },
 }

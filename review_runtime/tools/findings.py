@@ -65,10 +65,32 @@ def _finding_id(author_role: str, file: str, line_start: int,
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
+def _is_test_path(path: str) -> bool:
+    normalized = path.replace("\\", "/")
+    parts = normalized.split("/")
+    name = parts[-1]
+    return (
+        "tests" in parts
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+    )
+
+
 async def emit_finding(state: RunState, board: Blackboard, store: ContentStore,
                        **args):
     args.pop("author_role", None)
     args.pop("step", None)
+    if state.actor_role == "test_auditor":
+        if not _is_test_path(str(args.get("file", ""))):
+            return error_result(
+                "INVALID_ARG", "test_auditor 只能审查测试文件",
+                "改为 tests/ 或 test_*.py 文件后重新提交",
+            )
+        if args.get("category") != "bug":
+            return error_result(
+                "INVALID_ARG", "test_auditor 的 category 只能是 bug",
+                "把测试有效性缺陷按 bug 提交；纯风格问题不要提交",
+            )
     try:
         finding = Finding(
             id=_finding_id(

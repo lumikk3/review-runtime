@@ -36,6 +36,7 @@ const AGENT_ROLE_LABELS = {
   bug_hunter: "Bug Hunter · 逻辑缺陷",
   security_auditor: "Security · 安全",
   style_perf_auditor: "Style/Perf · 风格性能",
+  test_auditor: "Test Auditor · 测试有效性",
   verifier: "Verifier · 证据校验",
 };
 

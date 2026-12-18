@@ -58,6 +58,7 @@ def infer_role(messages: list[Message], tools: list[dict]) -> str:
         ("Bug Hunter", "bug_hunter"),
         ("Security Auditor", "security_auditor"),
         ("Style/Perf Auditor", "style_perf_auditor"),
+        ("Test Auditor", "test_auditor"),
         ("Verifier", "verifier"),
         ("编排者", "orchestrator"),
     ):

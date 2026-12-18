@@ -4,6 +4,7 @@ from pathlib import Path
 
 import review_runtime.tools  # noqa: F401
 from review_runtime.aggregation.report import (
+    apply_precision_filters,
     build_report,
     iou,
     is_duplicate,
@@ -32,6 +33,29 @@ def make_finding(finding_id="finding-a", **overrides):
     }
     values.update(overrides)
     return Finding(**values)
+
+
+def test_precision_filters_drop_style_and_merge_security_duplicate() -> None:
+    bug = make_finding("bug", category="bug", severity="major", line_start=10, line_end=10)
+    style = make_finding("style", category="style", severity="nit", line_start=10, line_end=10)
+    security_dup = make_finding("sec-dup", severity="minor", line_start=10, line_end=10)
+    security_keep = make_finding("sec-keep", severity="blocker", line_start=20, line_end=20)
+    security_stronger = make_finding(
+        "sec-stronger", severity="blocker", line_start=10, line_end=10,
+    )
+
+    filtered = apply_precision_filters(
+        [bug, style, security_dup, security_keep, security_stronger]
+    )
+
+    assert [finding.id for finding in filtered] == ["bug", "sec-keep", "sec-stronger"]
+
+
+def test_precision_filters_keep_non_overlapping_security() -> None:
+    bug = make_finding("bug", category="bug", severity="major", line_start=10, line_end=10)
+    security = make_finding("sec", severity="minor", line_start=30, line_end=30)
+
+    assert apply_precision_filters([bug, security]) == [bug, security]
 
 
 def make_verdict(finding_id="finding-a", status="confirmed", **overrides):
