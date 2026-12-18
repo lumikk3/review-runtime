@@ -4,10 +4,6 @@
   "repo": "encode/httpx",
   "dataset": "reports/datasets/httpx-review-commits/dataset.core.candidates.yaml",
   "dataset_sha256": "8b626163c0fb64723df25c8cb19da65b2ad8a79deed900e0a0bbe6df3936ff9d",
-  "cases": 5,
-  "labels": 5,
-  "status": "candidate_pending_human_review",
-  "selection_rule": "Review comment must point to an added line in the original review-time commit; dataset must pass label_audit --strict. original_commit_id is used instead of commit_id because GitHub advances commit_id to a later head.",
   "cases": [
     {
       "case_id": "pr-2535-netrc-empty-password",
@@ -23,7 +19,7 @@
       "diff_path": "review-2535-fe7e4e79.diff",
       "diff_sha256": "9850545c9e9e5dd021c1b6c35eb9bad2209df928870601f50b22c19c5fb2eeba",
       "rationale": "校验写成 auth_info[2] is None，漏掉空字符串密码；Python 3.11+ 的 netrc 允许空密码，此时应视为没有可用凭据。维护者建议改成 not auth_info[2]。",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-3045-digest-rfc2069",
@@ -39,7 +35,7 @@
       "diff_path": "review-3045-07f42f2a.diff",
       "diff_sha256": "4d158a397ca958b090936d26e001d662715009de7275c79f04bbd03f5829e0fe",
       "rationale": "RFC 2069（无 qop）分支误删 HA1，摘要算法与 curl 不一致；维护者指出该分支应为 [HA1, nonce, HA2]，带 qop 分支才加入 nc/cnonce/qop。",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-3882-wsgi-500-after-start",
@@ -55,7 +51,7 @@
       "diff_path": "review-3882-d60ad15f.diff",
       "diff_sha256": "4958b055cf689c8b06188de949c69d015e796ae1423b23c3f432ed22951b6cf9",
       "rationale": "raise_app_exceptions=False 时，应用先 start_response('200 OK') 再抛异常，当前代码保留 200 并返回空 body；客户端会把崩溃当成成功响应。评论建议未发送的 200 也应替换为 500。",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-3769-close-mounted-transports",
@@ -71,7 +67,7 @@
       "diff_path": "review-3769-ff7190ed.diff",
       "diff_sha256": "ae7e10948d9ce5483407bbdf58f31023e411c72b50c01ae3b14c1fd8e16cbd99",
       "rationale": "cleanup 循环没有逐 transport try/finally；某个 mount.close() 抛异常后，后续 mount 不会关闭。async close、__exit__、__aexit__ 同样存在该问题。",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     },
     {
       "case_id": "pr-3697-zstd-truncated-second-frame",
@@ -87,13 +83,25 @@
       "diff_path": "review-3697-fba12be3.diff",
       "diff_sha256": "600c38d9dcc7bdc3229cf419103d7cb2c7c084ceb8ff8f10cab9bfa69481680f",
       "rationale": "seen_eof 在第一帧结束后一直为 True；第二帧若被截断且单独到达，flush 不会抛 DecodingError，损坏数据会被静默接受。",
-      "status": "confirmed_by_assistant"
+      "status": "confirmed_by_human"
     }
   ],
+  "labels": 5,
+  "status": "confirmed_by_human",
+  "selection_rule": "Review comment must point to an added line in the original review-time commit; dataset must pass label_audit --strict. original_commit_id is used instead of commit_id because GitHub advances commit_id to a later head.",
   "caveats": [
-    "Two labels come from merged PRs; three come from PRs still open at selection time.",
-    "Open-PR labels are credible review findings but final acceptance of the fix is not proven; reject them if that bar is required.",
-    "These are candidates only. Merge them into the frozen core dataset after human confirmation and a new label_audit.",
+    "Two labels come from merged PRs; three come from PRs that were still open at selection time.",
+    "All five were confirmed by the project author and merged into the frozen core v2 dataset.",
+    "Open-PR labels are credible review findings, but upstream fix acceptance is not proven; keep this limitation in any report.",
     "Do not tune these labels from model smoke output."
-  ]
+  ],
+  "confirmation": {
+    "reviewed_at": "2026-12-18",
+    "mode": "human_spot_check",
+    "confirmed": 5,
+    "rejected": 0,
+    "note": "The project author confirmed all five candidates. Three open-PR labels were accepted despite the fixes not being merged."
+  },
+  "accepted_into": "reports/datasets/httpx-review-commits/dataset.core.v2.yaml",
+  "accepted_core_sha256": "b454273c4d480d1582d0cb9a7cafd7e6a31f9bf581f25e032df1fbe37d2ea3d1"
 }

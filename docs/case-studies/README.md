@@ -8,7 +8,7 @@
 | [02 真实 pilot 的 9 条 finding](02-live-pilot.md) | 成功与失败各一次 | `review_runtime/evals/real_pilot/` | 第一次 blocked，第二次 9 条 finding、5/7 命中；标签粒度影响分数 |
 | [03 报告错配与预算终止](03-stale-report-and-budget.md) | 失败/防护 | playground 的 D 组报告 | run_id 校验拦住旧 diff 报告；预算终止需单独归因 |
 | [04 真实 PR 负例评测](04-real-pr-negative-eval.md) | 失败/工程结论 | `reports/datasets/flask-12/`、`reports/datasets/pytest-reviewed/`（本地，未入库） | 解析截断与 D 组预算耗尽先暴露；未完成运行不能当误报率 |
-| [05 真实 PR 数据源选择](05-real-pr-source-selection.md) | 数据源/工程结论 | `docs/eval-artifacts/httpx-review-commits/manifest.json` | 选定 encode/httpx；评论时 commit 标签经语义复核确认 11 条（5 core + 6 style），审计通过，未跑模型 |
+| [05 真实 PR 数据源选择](05-real-pr-source-selection.md) | 数据源/工程结论 | `docs/eval-artifacts/formal-v2/manifest.json` | 选定 encode/httpx；11 条标签经人工确认后扩展 5 条，core 共 10 条；与 8 条负例合并为 18 case 冻结集 |
 
 每个案例按同一结构写：
 

@@ -1,0 +1,41 @@
+{
+  "artifact": "formal-v2",
+  "generated_at": "2026-12-18",
+  "status": "frozen_human_confirmed",
+  "dataset": "reports/datasets/formal-v2/dataset.yaml",
+  "dataset_sha256": "2035c1187d1df50cfada155b3d003bc47db578bd46d5e72a109e5b5c8e080aa1",
+  "cases": 18,
+  "positive_cases": 10,
+  "negative_cases": 8,
+  "labels": 10,
+  "composition": {
+    "positives": {
+      "repo": "encode/httpx",
+      "source_dataset": "reports/datasets/httpx-review-commits/dataset.core.v2.yaml",
+      "source_sha256": "b454273c4d480d1582d0cb9a7cafd7e6a31f9bf581f25e032df1fbe37d2ea3d1",
+      "labels": 10,
+      "categories": {
+        "bug": 8,
+        "performance": 2
+      },
+      "confirmation": "confirmed_by_human"
+    },
+    "negatives": {
+      "repo": "pallets/flask",
+      "source_dataset": "reports/datasets/flask-12/dataset.yaml",
+      "source_sha256": "cf1a7c540000a90b526cd0ce27fb6849715b31bae1076d373804ae342e4ae2a2",
+      "cases": 8,
+      "labels": 0,
+      "confirmation": "human-reviewed negative PRs"
+    }
+  },
+  "labeling_note": "Ten positive labels were reviewed against PR threads and original review-time diffs and confirmed by the project author on 2026-12-18.",
+  "positivity_caveat": "Three positive labels (pr-3882, pr-3769, pr-3697) come from PRs still open at selection time. Their review comments contain concrete reproductions, but upstream fixes are not merged.",
+  "metric_rule": {
+    "recall": "finding covers at least half of label lines (same file/category)",
+    "precision": "finding overlaps any label line (same file/category)",
+    "false_positive": "no overlap with any label",
+    "line_accuracy": "finding fully inside label"
+  },
+  "evaluation_note": "No formal baseline/repeats run has been performed on this frozen dataset yet."
+}

@@ -11,7 +11,7 @@
 ## 先看结论（2026-12-18）
 
 - **机制与工程完成度可以作为面试材料**：202 个测试、CI 矩阵、ruff / mypy / 覆盖率门禁、Docker 沙箱、MCP/A2A、Dashboard、回放与审计。
-- **真实效果证据开始有 pilot，但仍不够**：确定性回放只证明链路正确；真实模型目前有 `minimal.diff` 五组单次试点、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot（8/8 完成、17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major）。n=8、单次、无 baseline，只能作为误报线索，不能当召回率或幻觉率。负例索引见 [manifest](docs/eval-artifacts/real-pr-8/manifest.json)；正例已按评论时 commit 生成 5 条核心 + 6 条风格标签，通过标签审计并由项目作者逐条人工确认（`confirmed_by_human`）。core smoke 在 300k / 48 步下 5/5 完成，但 recall 0.4、precision 0.107：多条 finding 与标签同区域却类别/行范围不一致，且存在未标注的真实问题，不能当效果结论，见 [案例 05](docs/case-studies/05-real-pr-source-selection.md)。
+- **真实效果证据开始有 pilot，但仍不够**：确定性回放只证明链路正确；真实模型目前有 `minimal.diff` 五组单次试点、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot（8/8 完成、17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major）。n=8、单次、无 baseline，只能作为误报线索，不能当召回率或幻觉率。负例索引见 [manifest](docs/eval-artifacts/real-pr-8/manifest.json)；正例已按评论时 commit 生成 10 条核心 bug/performance + 6 条风格标签，全部由项目作者逐条人工确认（`confirmed_by_human`）；与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结数据集，core smoke 在 300k / 48 步下 5/5 完成，但 recall 0.4、precision 0.107：多条 finding 与标签同区域却类别/行范围不一致，且存在未标注的真实问题，不能当效果结论，见 [案例 05](docs/case-studies/05-real-pr-source-selection.md)。
 - 仓库已提供 32 条注入缺陷 + 10 条安全负例的受控数据集；真实正例仍需人工标注。`scripts/evaluate.py` 支持 one-shot baseline、同 case 重复运行、bootstrap 95% 置信区间、配对比较、按模型配置价格。用真实数字替换下面的占位表之前，先把样本量、模型和置信区间一起写上。
 - 安全边界已补：写操作一次性确认令牌、CI 禁用写操作、MCP 可选 Bearer token、日志密钥脱敏、prompt injection / 角色伪造测试。
 - 横向对比、案例、失败分析、生产化与可观测设计已单独成文，见文末文档索引。
@@ -351,7 +351,7 @@ review_runtime/
 
 ## 限制
 
-- 真实 PR 样本量与人工标注仍是最大限制；当前只有 n=1 pilot、11 条真实负例（8 条 D 单次完成）和 42 条受控注入数据，不宣称统计显著。
+- 真实 PR 样本量与人工标注仍是最大限制；当前有 10 条已人工确认的真实正例、8 条真实负例和 42 条受控注入数据，但还没有在 18 case 冻结集上跑 baseline 与重复实验，不宣称统计显著。
 - 8 条 D 单次平均 98.7k token/PR，17 条 finding 中 11 条是 style/nit、仅 1 条 major；没有 baseline 与重复运行，也不能直接当幻觉率。
 - 多角色是受控工作流，不是完全自主 agent；模型决策点集中在工具选择、finding 内容、自查和 Verifier 三问。
 - 与 LangGraph / CrewAI / AutoGen 只有能力矩阵，没有同数据集实跑数字；不能用它宣称“比框架好”。

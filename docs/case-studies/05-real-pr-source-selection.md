@@ -108,6 +108,18 @@ GitHub API 匿名限额被共享 IP 耗尽后，改用网页完成第一版：
 `04972859...`（core）和 `58bf3d9b...`（style）。审计证明行号落在新增行，
 人工确认覆盖评论有效性、`category` 与 `severity`。
 
+### 正例扩展 v2（2026-12-18）
+
+在原有 5 条核心标签上新增 5 条 bug 标签：`pr-2535` netrc 空密码、`pr-3045`
+RFC 2069 摘要、`pr-3882` WSGI 崩溃后保留 200、`pr-3769` mount 清理中断、
+`pr-3697` zstd 截断第二帧。新增标签按 `original_commit_id` 重建评论时 diff，均通过
+`label_audit --strict`，并由项目作者逐条确认。
+
+其中 `pr-2535`、`pr-3045` 来自已合并 PR；另外 3 条来自选择时仍开放的 PR，评论有具体复现，
+但上游修复尚未合并，正式报告中必须保留这个限制。core v2 为 10 条正例（sha256
+`b454273c...`），再与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结集（sha256
+`2035c118...`，见 `docs/eval-artifacts/formal-v2/manifest.json`）。
+
 ### 路线 B：open PR + changes requested
 
 筛选 `is:pr is:open review:changes_requested`，评论通常仍对应当前 head。优点是标签和最终

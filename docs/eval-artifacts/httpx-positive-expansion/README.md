@@ -5,8 +5,10 @@
 
 - 2 条来自已合并 PR：`pr-2535`、`pr-3045`；
 - 3 条来自选择时仍开放的 PR：`pr-3882`、`pr-3769`、`pr-3697`；
-- 状态统一为 `confirmed_by_assistant`，仍需项目作者逐条确认；
-- 开放 PR 的评论有明确复现，但修复尚未合并，正式数据集可要求只保留已合并项。
+- 5 条均已由项目作者逐条确认（`confirmed_by_human`），并合入 core v2；
+- 开放 PR 的评论有明确复现，但修复尚未合并；正式报告必须保留这个限制。
 
 候选 dataset 在本地 `reports/datasets/httpx-review-commits/dataset.core.candidates.yaml`，
-sha256 为 `8b626163...`。确认后再与已冻结的 5 条核心标签合并，生成新的 v2 dataset。
+sha256 为 `8b626163...`。确认后已与原有 5 条核心标签合并为
+`dataset.core.v2.yaml`（sha256 `b454273c...`），正式合并数据集见
+`docs/eval-artifacts/formal-v2/`。
