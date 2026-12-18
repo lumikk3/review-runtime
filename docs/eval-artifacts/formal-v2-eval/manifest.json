@@ -1,0 +1,147 @@
+{
+  "artifact": "formal-v2-eval",
+  "generated_at": "2026-12-18",
+  "evaluation_mode": "live_labeled",
+  "dataset": "reports/datasets/formal-v2/dataset.yaml",
+  "dataset_sha256": "2035c1187d1df50cfada155b3d003bc47db578bd46d5e72a109e5b5c8e080aa1",
+  "model": "deepseek-v4.1-flash",
+  "prompt_version": "2026-12-17-r1",
+  "seed": 7,
+  "repeats": 1,
+  "cases": 18,
+  "positive_cases": 10,
+  "negative_cases": 8,
+  "groups": [
+    "oneshot",
+    "D"
+  ],
+  "baseline": true,
+  "budget": 300000,
+  "max_steps": 48,
+  "completion": {
+    "oneshot": "18/18",
+    "D": "18/18",
+    "failed_runs": 0
+  },
+  "metrics": {
+    "oneshot": {
+      "recall": {
+        "mean": 0.5,
+        "lower": 0.2,
+        "upper": 0.8
+      },
+      "precision": {
+        "mean": 0.375,
+        "lower": 0.125,
+        "upper": 0.625
+      },
+      "false_positive_rate": {
+        "mean": 0.4166666666666667,
+        "lower": 0.19444444444444445,
+        "upper": 0.6388888888888888
+      },
+      "negative_case_accuracy": {
+        "mean": 0.5,
+        "lower": 0.125,
+        "upper": 0.875
+      },
+      "line_accuracy": {
+        "mean": 0.25,
+        "lower": 0.0,
+        "upper": 0.5
+      },
+      "cumulative_tokens_per_case": 13281.888888888889,
+      "latency_p95_ms": {
+        "mean": 94896.33883333106,
+        "lower": 59709.839045275854,
+        "upper": 138850.14316929437
+      }
+    },
+    "D": {
+      "recall": {
+        "mean": 0.6,
+        "lower": 0.3,
+        "upper": 0.9
+      },
+      "precision": {
+        "mean": 0.10490196078431371,
+        "lower": 0.034313725490196074,
+        "upper": 0.18041666666666653
+      },
+      "false_positive_rate": {
+        "mean": 0.8453703703703703,
+        "lower": 0.7083101851851852,
+        "upper": 0.9527777777777777
+      },
+      "negative_case_accuracy": {
+        "mean": 0.125,
+        "lower": 0.0,
+        "upper": 0.375
+      },
+      "line_accuracy": {
+        "mean": 0.04901960784313725,
+        "lower": 0.0,
+        "upper": 0.12745098039215685
+      },
+      "cumulative_tokens_per_case": 114738.94444444444,
+      "latency_p95_ms": {
+        "mean": 59083.17278888878,
+        "lower": 39016.565166388566,
+        "upper": 81750.34915959089
+      }
+    }
+  },
+  "paired_vs_baseline": {
+    "recall": {
+      "mean": 0.1,
+      "lower": -0.2,
+      "upper": 0.4
+    },
+    "precision": {
+      "mean": -0.24305555555555558,
+      "lower": -0.4583333333333333,
+      "upper": -0.05555555555555556
+    },
+    "false_positive_rate": {
+      "mean": 0.4287037037037037,
+      "lower": 0.2314814814814815,
+      "upper": 0.6351851851851852
+    }
+  },
+  "finding_totals": {
+    "oneshot": {
+      "total": 19,
+      "positive_cases": 13,
+      "negative_cases": 6
+    },
+    "D": {
+      "total": 57,
+      "positive_cases": 38,
+      "negative_cases": 19
+    }
+  },
+  "negative_case_silence": {
+    "oneshot": "4/8",
+    "D": "1/8"
+  },
+  "recall_deltas": {
+    "D_gains": [
+      "pr-153-redundant-write",
+      "pr-2423-performance"
+    ],
+    "D_losses": [
+      "pr-3697-zstd-truncated-second-frame"
+    ]
+  },
+  "token_ratio": "D / oneshot = 8.64x",
+  "interpretation": "D improves recall by one case (0.5 -> 0.6) but the paired CI crosses zero. Precision and false-positive rate are significantly worse, and D spends 8.64x tokens. This single run does not support a claim that multi-role review is better overall.",
+  "caveats": [
+    "Single repeat, n=18; paired bootstrap CIs describe this sample, not statistical significance.",
+    "Three of ten positive labels come from PRs still open at selection time.",
+    "Only one model and one prompt version; no A/B/C/Dprime comparison in this run.",
+    "cost_usd is null because pricing.yaml has no price for deepseek-v4.1-flash.",
+    "Latency p95 is per-step, not end-to-end per case."
+  ],
+  "repo_commit": "9b50282",
+  "local_output": "reports/eval-formal-v2-baseline-d/"
+}

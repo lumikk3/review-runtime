@@ -37,5 +37,5 @@
     "false_positive": "no overlap with any label",
     "line_accuracy": "finding fully inside label"
   },
-  "evaluation_note": "No formal baseline/repeats run has been performed on this frozen dataset yet."
+  "evaluation_note": "Single baseline + D run completed 2026-12-18; see docs/eval-artifacts/formal-v2-eval. Repeats, Dprime and A/B/C comparison are not run."
 }

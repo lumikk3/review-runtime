@@ -146,16 +146,16 @@ recall 和 precision。不使用 LLM 或 embedding 打分。
 
 ## 9. 当前证据状态
 
-- 主指标仍来自确定性回放：只能证明链路正确，不能当效果结论；
-- 真实模型已有 `minimal.diff` 五组单次试点（n=1）、playground 两次运行，以及 8 条 Flask 真实负例单次 pilot；
+- 确定性回放只能证明链路正确，不是效果结论；真实模型已有 `minimal.diff` 五组单次试点（n=1）、playground 两次运行、8 条 Flask 真实负例单次 pilot，以及 formal-v2 单次 baseline + D；
 - 8 条负例 pilot 的 8/8 运行完成，平均 98.7k token/PR；共 17 条 finding，其中 11 条 style/nit、6 条 bug/security、仅 1 条 major；3/8 零 finding、5/8 至少一条。这是误报线索，不是召回率或幻觉率；
 - 8 条只有单次、无 baseline、无重复，且负例标签口径偏严；不能据此宣称模型效果；
 - 正例数据源已筛选到 `encode/httpx`：31 条 `merged + label:bug + comments:>0` 候选，其中 8 条有 17 个行内 review thread、30 条评论。但这些线程全部标记为 resolved，多数问题在合并前已修复，**不能自动当最终 diff 的标签**；
 - 已按路线 A 抓取评论时 diff：17 个 thread 中 12 个能精确定位到评论时 commit 的新增行；语义复核后确认 11 条（5 core bug/performance + 6 style），剔除 1 条只质疑 `-1` 的帧大小评论；两份 dataset 均通过 `label_audit --strict`；
 - 11 条已由项目作者逐条人工确认（`confirmed_by_human`，2026-12-18）；随后新增 5 条核心正例，core 扩到 10 条，并与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结集（sha256 `2035c118...`）；5 条 core smoke 已完成（见下），但不能当完整模型评测；
 - 2026-12-18 的 core smoke：160k 首轮 `budget_exceeded` 后，把 D/Dprime 提高到 300k / 48 步并修复 `DiskCachingClient.model`；5 条最终 5/5 completed。按新三层口径，recall 0.4、precision 0.107、FP rate 0.893，平均 138,073 token/case、p95 104s。24 条 finding 中只有 `pr-1469` 精确命中，`pr-1349` 的宽范围 finding 命中 recall 但 line_accuracy 为 0；`pr-153`/`pr-2423` 仍因类别或行范围不覆盖漏检，且有未标注的真实问题。这轮只能作为 smoke，不能报告为模型效果结论；
-- 仓库因此把结果表留为占位，不把回放 1.0 写成效果结论；
-- 下一步：在 formal-v2 上跑 baseline、D 与 Dprime，至少 3 次重复；报告均值、bootstrap 95% CI、completion rate 与失败分析。冻结集见 [eval-artifacts/formal-v2](eval-artifacts/formal-v2/manifest.json)，smoke 结果见 [eval-artifacts/httpx-core-smoke](eval-artifacts/httpx-core-smoke/manifest.json)。
+- 2026-12-18 的 formal-v2 单次评测：18 case、36/36 完成。baseline recall 0.5、precision 0.375、FP 0.417、4/8 负例静默、13,282 token/case；D recall 0.6、precision 0.105、FP 0.845、1/8 负例静默、114,739 token/case。配对 recall +0.1 [-0.2, 0.4] 跨 0；precision -0.243 [-0.458, -0.056] 与 FP +0.429 [0.231, 0.635] 均显著变差。D 只多命中 1 个 case，不能宣称多角色整体更好，详见案例 06；
+- 因此 README 已放 formal-v2 单次结果，但明确标注 repeats=1，不把单次数字写成稳定组间增益；
+- 下一步：分析 formal-v2 的 D 误报与负例，优先做 Verifier/聚合层的精度抑制；再跑 Dprime 与至少 3 次重复、以及 A/B/C 同批对比。冻结集见 [eval-artifacts/formal-v2](eval-artifacts/formal-v2/manifest.json)，单次结果见 [eval-artifacts/formal-v2-eval](eval-artifacts/formal-v2-eval/manifest.json)，smoke 结果见 [eval-artifacts/httpx-core-smoke](eval-artifacts/httpx-core-smoke/manifest.json)。
 
 ## 10. 成本
 

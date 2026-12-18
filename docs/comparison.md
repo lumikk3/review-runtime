@@ -106,7 +106,7 @@ python scripts/evaluate.py --dataset review_runtime/evals/real_pilot/dataset.yam
 
 **问：怎么证明自研不是自我感觉良好？**
 
-答：用同一数据集、同一模型、同一指标跑 baseline 和本运行时，报告置信区间；如果区间跨 0，就如实写“没有观察到稳定增益”。仓库已经提供 `--baseline`、`--repeats`、`score_report.py` 和手动触发的真实评测 workflow，缺的是足量标注数据和真实运行，不是缺对比工具。
+答：用同一数据集、同一模型、同一指标跑 baseline 和本运行时，报告置信区间；如果区间跨 0，就如实写“没有观察到稳定增益”。仓库已经提供 `--baseline`、`--repeats`、`score_report.py` 和手动触发的真实评测 workflow，并在 18 case formal-v2 上跑过单次 baseline + D；目前缺的是重复实验、Dprime 与框架同批对比。
 
 **问：框架有 checkpoint，为什么还要自己做 replay？**
 

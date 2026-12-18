@@ -21,13 +21,13 @@
 - 候选数据：`reports/datasets/flask-12/` 8 条与 `reports/datasets/pytest-reviewed/` 3 条经人工确认为负例；审计通过。
 - 真实负例评测：修复 diff 截断与 D 组预算后，旧预算下 D 完成率仅 3/24（Flask），pytest 0/9；8 条 D 单次最终完成，平均 98.7k token/PR，17 条 finding 中 11 条是 style/nit。详见案例 04。
 - 真实正例源：筛选 `encode/httpx` 的 31 条 `merged + bug + comments` 候选，验证 8 条有 17 个行内 review thread；但线程全部 resolved，不能直接当最终 diff 标签。详见案例 05。
-- 真实正例：按评论时 commit 重建 diff，原有 11 条完成人工确认后，新增 5 条核心标签并扩到 10 条；与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结集（sha256 `2035c118...`）。D/Dprime 预算提高到 300k / 48 步并修复报告 model 元数据后，core smoke 5/5 完成；新三层口径下 recall 0.4、precision 0.107、line_accuracy 0.067，行定位与标签完整性仍需继续修。详见案例 05 与 `docs/eval-artifacts/formal-v2/manifest.json`。
+- 真实正例：按评论时 commit 重建 diff，原有 11 条完成人工确认后，新增 5 条核心标签并扩到 10 条；与 8 条 Flask 负例合并为 18 case 的 formal-v2 冻结集（sha256 `2035c118...`）。2026-12-18 已跑单次 baseline + D：36/36 完成，D recall 0.6 vs baseline 0.5，但配对区间跨 0；D precision 0.105 vs 0.375、负例静默 1/8 vs 4/8，token 是 8.64 倍。当前瓶颈是精度、误报与成本。详见案例 06 与 `docs/eval-artifacts/formal-v2-eval/manifest.json`。
 
 ## 下一步（建议 10 天）
 
 | 优先级 | 事项 | 产出 |
 |---|---|---|
-| P0 | 在 formal-v2 上跑 baseline 与 D/Dprime，至少 3 次重复 | 正式结果表、置信区间与失败分析 |
+| P0 | 分析 formal-v2 的 D 误报与负例，优先抑制 precision/FP；再跑 Dprime 与至少 3 次重复 | 可解释的精度改进结果与重复实验 |
 | P0 | 30 条真实 PR 标注 | `reports/eval-real/evaluation.md` 真实结果表 |
 | P0 | 注入数据集五组 + baseline 同批跑 3 次 | 均值 + 95% CI + 配对差值 |
 | P0 | pilot 重复 3 次，统计 blocked / parse 失败率 | 不稳定的真实运行分布 |
